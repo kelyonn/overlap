@@ -4,6 +4,8 @@
 
 Freeze a real NBA play, move anyone, and see what the defence does about it.
 
+**[Open Overlap](https://overlap-bay.vercel.app)**
+
 Overlap is a basketball lab that runs entirely in your browser. The defenders are a small neural network trained on player tracking from 509 real games, and every simulation runs on your own device. It is free, with no account.
 
 ## Three things to do

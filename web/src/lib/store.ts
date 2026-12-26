@@ -3,12 +3,12 @@ import { create } from "zustand";
 import C from "@/engine/constants.json";
 import { blank, borrow, compile, dropIn, drawnHolder, fromLink, holderAt, HZ, scriptOf, SETS, spot, toLink, unpack, at,
   type Card, type Drawn, type Loaded, type Play, type Rewrite } from "@/engine/plays";
-import { sayDrawn, sayRewrite, summarise, type Summary, type Tweak } from "@/engine/coach";
+import { AVERAGE, sayDrawn, sayRewrite, summarise, type Summary, type Tweak } from "@/engine/coach";
 import { dist, winChance } from "@/engine/odds";
 import type { DefenceStyle, Run, XY } from "@/engine/types";
 import { askCoach, lastMs, runSim } from "./engine";
 
-export type Mode = "home" | "replay" | "studio" | "clash";
+export type Mode = "home" | "replay" | "studio" | "clash" | "book";
 export const NAMES: Record<string, string> = { ATL: "Atlanta", BKN: "Brooklyn", BOS: "Boston", CHA: "Charlotte", CHI: "Chicago", CLE: "Cleveland", DAL: "Dallas", DEN: "Denver", DET: "Detroit", GSW: "Golden State", HOU: "Houston", IND: "Indiana", LAC: "LA Clippers", LAL: "LA Lakers", MEM: "Memphis", MIA: "Miami", MIL: "Milwaukee", MIN: "Minnesota", NOP: "New Orleans", NYK: "New York", OKC: "Oklahoma City", ORL: "Orlando", PHI: "Philadelphia", PHX: "Phoenix", POR: "Portland", SAC: "Sacramento", SAS: "San Antonio", TOR: "Toronto", UTA: "Utah", WAS: "Washington" };
 export const STYLES: { id: DefenceStyle; name: string; what: string }[] = [
   { id: "real", name: "Real NBA", what: "Learned from 2015-16 tracking" },
@@ -20,7 +20,7 @@ export const STYLES: { id: DefenceStyle; name: string; what: string }[] = [
 export const clock = { t: 0, playing: false, speed: 1 };
 
 interface State {
-  mode: Mode; cards: Card[]; error: string; busy: string; tick: number; ms: number;
+  mode: Mode; cards: Card[]; error: string; badLink: boolean; scores: Record<string, number>; busy: string; tick: number; ms: number;
   team: string; tag: string;
   real: Loaded | null; rewrite: Rewrite | null; pair: { real: Run; mine: Run; say: string[] } | null;
   drawn: Drawn; tool: "run" | "pass"; style: DefenceStyle; runs: Run[] | null; sum: Summary | null; tweaks: Tweak[] | null; book: Drawn[];
@@ -28,9 +28,12 @@ interface State {
   drag: { who: number; path: XY[] } | null; link: string;
 }
 
+/** Seconds between two frames of a simulated run. */
+export const SIM_DT = C.dt;
+
 const empty = { pair: null, runs: null, sum: null, tweaks: null, clash: null, drag: null, link: "" };
 export const useLab = create<State>(() => ({
-  mode: "home", cards: [], error: "", busy: "", tick: 0, ms: 0, team: "", tag: "", real: null, rewrite: null,
+  mode: "home", cards: [], error: "", badLink: false, scores: {}, busy: "", tick: 0, ms: 0, team: "", tag: "", real: null, rewrite: null,
   drawn: blank(), tool: "run", style: "real", book: [], clashPlay: null, moment: null, from: 0, ...empty,
 }));
 const set = useLab.setState, get = useLab.getState;
@@ -51,13 +54,14 @@ export async function start() {
   started = true;
   try { set({ book: (JSON.parse(localStorage.getItem("overlap.book") ?? "[]") as string[]).map(fromLink).filter((d): d is Drawn => !!d).map((d, i) => ({ ...d, id: `b${i}` })) }); }
   catch { set({ error: "Your saved playbook could not be read in this browser." }); }
+  try { set({ scores: JSON.parse(localStorage.getItem("overlap.scores") ?? "{}") ?? {} }); } catch { /* scores are a nicety; the plays still open */ }
   try {
     const cards = (await fetch("/plays/index.json").then((r) => { if (!r.ok) throw 0; return r.json(); })) as Card[];
     set({ cards });
     const shared = location.hash.startsWith("#play=") ? fromLink(location.hash.slice(6)) : null;
     const first = cards.find((c) => c.tags.includes("ball movement") && c.result === "made") ?? cards[0];
     if (first) await open(first.id);
-    if (location.hash.startsWith("#play=") && !shared) set({ error: "That share link is damaged, so it could not be opened." });
+    if (location.hash.startsWith("#play=") && !shared) set({ badLink: true, error: "That share link is damaged, so it could not be opened." });
     if (shared) { set({ mode: "studio", drawn: shared }); clock.playing = false; } else play(!still());
   } catch { set({ error: "The play library did not load. Check your connection and reload the page." }); started = false; }
 }
@@ -82,9 +86,12 @@ async function work<T>(busy: string, job: () => Promise<T>, done: (v: T) => void
   catch (e) { if (mine === ticket) set({ busy: "", error: e instanceof Error ? e.message : "Something went wrong. Try again." }); }
 }
 
+/** Stop waiting for the current job. Its answer is dropped when it arrives. */
+export const cancel = () => { ticket++; set({ busy: "" }); };
+
 export function go(mode: Mode) {
   ticket++;
-  set({ mode, busy: "", error: "", ...empty, rewrite: null });
+  set({ mode, busy: "", error: "", badLink: false, ...empty, rewrite: null });
   clock.t = 0; clock.playing = (mode === "home" || mode === "replay") && !still();
   if (mode === "clash" && !get().moment && get().real) set({ moment: get().real, from: momentStart(get().real!) });
 }
@@ -154,7 +161,17 @@ function store(book: Drawn[]) {
   try { localStorage.setItem("overlap.book", JSON.stringify(book.map(toLink))); set({ book }); }
   catch { set({ error: "This browser would not save the play. Copy its share link instead." }); }
 }
-export const savePlay = () => keep(get().drawn);
+export const savePlay = () => {
+  const { sum, scores, book } = get();
+  keep(get().drawn);
+  const saved = get().book[0];
+  if (!sum || get().book === book) return; // untested, or the browser refused to save it
+  const next = { ...scores, [toLink(saved)]: sum.points };
+  set({ scores: next });
+  try { localStorage.setItem("overlap.scores", JSON.stringify(next)); } catch { /* the play itself is saved */ }
+};
+/** Points a try when this saved play was last tested, if it was. */
+export const scoreOf = (d: Drawn) => get().scores[toLink(d)] as number | undefined;
 export const forget = (id: string) => store(get().book.filter((b) => b.id !== id));
 export async function share(d: Drawn) {
   const link = `${location.origin}${location.pathname}#play=${toLink(d)}`;
@@ -250,7 +267,8 @@ export function scene(): Scene {
   }
   if (!s.real) return { ...none, solid: null, labels: [] };
   const l = s.real, labels = l.play.players.map((p) => p[1]);
-  if (s.pair && s.rewrite) {
+  // before the freeze both versions are the same play, so there is only one to draw
+  if (s.pair && s.rewrite && t >= s.rewrite.from / HZ) {
     const u = t - s.rewrite.from / HZ, real = realAt(l, t);
     return { ...none, solid: real.p, ballZ: real.z, ghost: runAt(s.pair.mine, u), labels, meter: meterAt(s.pair.real, u), ghostMeter: meterAt(s.pair.mine, u) };
   }
@@ -308,4 +326,5 @@ export function nudge(who: number, dx: number, dy: number) {
   set({ drag: { who, path: old ? [...old, to] : [here, to] }, ...(s.mode === "studio" ? { tool: "run" as const } : {}) });
   up();
 }
-export { at, sayDrawn };
+export { at, sayDrawn, AVERAGE, spot as spotAt };
+export const holderBefore = (d: Drawn, t: number) => drawnHolder(d, t - 0.01);

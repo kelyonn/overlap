@@ -8,15 +8,16 @@ import { sound, tap, whistle } from "@/lib/sound";
 
 const { useLab, clock } = S;
 export const pct = (n: number) => `${Math.round(n * 100)}%`;
-const last = (n: string) => n.split(" ").slice(1).join(" ") || n;
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-const quarter = (q: number) => (q > 4 ? "overtime" : ["1st", "2nd", "3rd", "4th"][q - 1] + " quarter");
+export const last = (n: string) => n.split(" ").slice(1).join(" ") || n;
+export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+export const quarter = (q: number) => (q > 4 ? "overtime" : ["1st", "2nd", "3rd", "4th"][q - 1] + " quarter");
 
-export const LOOKS = [["/", "Tactics room"], ["/clipboard", "Clipboard"], ["/floor", "Glass floor"]] as const;
+export const LOOKS = [["/", "Game programme"], ["/room", "Tactics room"], ["/floor", "Glass floor"]] as const;
 const MODES: [S.Mode, string][] = [["replay", "Replay Lab"], ["studio", "Playbook Studio"], ["clash", "Clash"]];
 
 export function Nav({ look }: { look: string }) {
-  const mode = useLab((s) => s.mode), [on, setOn] = useState(false);
+  const mode = useLab((s) => s.mode), [on, setOn] = useState(sound.on);
+  useEffect(() => { if (mode === "book") S.go("studio"); }, [mode]); // only Game programme has a My plays page
   return (
     <header className="nav">
       <button className="brand" onClick={() => S.go("home")}>Overlap</button>
@@ -152,7 +153,7 @@ function Versus({ a, b }: { a: number; b: number }) {
     <div key={n} className={c}><span>{n}</span><i><b style={{ width: `${Math.min(100, (v / 1.8) * 100)}%` }} /></i><strong>{v.toFixed(2)}</strong></div>))}<small>Expected points per try</small></div>;
 }
 
-function arrows(e: React.KeyboardEvent, k: number) {
+export function arrows(e: React.KeyboardEvent, k: number) {
   const d = ({ ArrowUp: [-2, 0], ArrowDown: [2, 0], ArrowLeft: [0, -2], ArrowRight: [0, 2] } as Record<string, number[]>)[e.key];
   if (d) { e.preventDefault(); S.nudge(k, d[0], d[1]); }
 }
@@ -191,7 +192,7 @@ function Studio() {
     </>);
 }
 
-function SharedLink() {
+export function SharedLink() {
   const link = useLab((s) => s.link);
   return link ? <label className="fine">Share link <input readOnly value={link} onFocus={(e) => e.target.select()} /></label> : null;
 }

@@ -1,1 +1,1 @@
-import Clipboard from "@/ui/Clipboard"; export default function Page() { return <Clipboard />; }
+import Programme from "@/ui/Programme"; export default function Page() { return <Programme />; }

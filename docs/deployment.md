@@ -10,7 +10,7 @@ What a visitor downloads:
 
 | When | What |
 |---|---|
-| First page | 159 KB of compressed JavaScript, one font family, the play index and one play. The 3D look then adds 246 KB |
+| First page | 164 KB of compressed JavaScript, two font families, the play index and one play. The 3D look adds 246 KB, only when it is opened |
 | First simulation with the Real NBA defence | The movement model and the ONNX Runtime engine (about 4 MB compressed, cached afterwards) |
 | Each play opened | One file of about 8 KB before compression |
 
@@ -31,4 +31,4 @@ Needs about 5 GB of disk and a machine with a GPU or Apple silicon for the movem
 5. `.venv/bin/python train/movement.py jepa 3000` trains the defenders. `graph` and `transformer` train the alternatives.
 6. `.venv/bin/python train/export.py jepa` writes the browser model.
 7. `.venv/bin/python train/evaluate.py 2500` checks both pass marks.
-8. `.venv/bin/python etl/library.py 160` rebuilds the play library.
+8. `.venv/bin/python etl/library.py 160` rebuilds the play library. Then run `.venv/bin/python etl/thumbs.py` to redraw the small pictures in the play lists.

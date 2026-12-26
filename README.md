@@ -1,4 +1,4 @@
-![Overlap: every play has another ending](docs/img/tactics-room.jpg)
+![Overlap: a rewritten play in blue printed over the real one in orange](docs/img/programme.jpg)
 
 # Overlap
 
@@ -16,12 +16,12 @@ Overlap is a basketball lab that runs entirely in your browser. The defenders ar
 
 ## Three looks
 
-The same app, drawn three ways. Switch from the header at any time.
+The same app, drawn three ways. Game programme is the main one. Switch from the links at the foot of the page (on a phone, under My plays).
 
-| Tactics room | Clipboard | Glass floor |
+| Game programme | Tactics room | Glass floor |
 |---|---|---|
-| ![A 3D court at night](docs/img/tactics-room.jpg) | ![A hand-drawn court on a clipboard](docs/img/clipboard.jpg) | ![An LED court coloured by shot value](docs/img/glass-floor.jpg) |
-| 3D, with a player's-eye camera | Marker on a whiteboard, easiest to draw on | Every tile shows what a shot from there is worth |
+| ![Two versions of a play printed in orange and blue](docs/img/programme.jpg) | ![A 3D court at night](docs/img/tactics-room.jpg) | ![An LED court coloured by shot value](docs/img/glass-floor.jpg) |
+| Opens first. Marker on a printed sheet, easiest to draw on | 3D, with a player's-eye camera | Every tile shows what a shot from there is worth |
 
 ## How good is it?
 

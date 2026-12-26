@@ -16,7 +16,7 @@ export default function Room() {
   return (
     <main className="room" data-mode={mode} data-draw={S.useDrawing()}>
       <div className="stage" aria-label="Basketball court in 3D">{gl && <World3D view={view} />}
-        {gl === false && <p className="flat">This device cannot draw in 3D. <a href="/clipboard">Use the flat Clipboard version</a>, which does everything this one does.</p>}</div>
+        {gl === false && <p className="flat">This device cannot draw in 3D. <a href="/">Use the flat Game programme version</a>, which does everything this one does.</p>}</div>
       <Nav look="Tactics room" />
       {mode === "home" && <Hero />}
       <Panel />

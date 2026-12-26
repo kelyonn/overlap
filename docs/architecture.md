@@ -27,7 +27,7 @@ flowchart LR
 | `train/` | Fits the outcome odds and the movement model, exports them, and scores the whole simulator |
 | `web/src/engine/` | The simulator in TypeScript. No React and no page code, so it also runs in tests |
 | `web/src/lib/store.ts` | All state and every action (freeze, drag, simulate, save, share) |
-| `web/src/ui/` | Shared panels, plus one court renderer per look |
+| `web/src/ui/` | Shared panels, one court renderer per look, and the Game programme pages |
 | `web/app/` | The pages and one stylesheet per look |
 | `server/` | A Python twin of the engine behind an API, for devices too weak to simulate |
 
@@ -37,7 +37,7 @@ flowchart LR
 
 **A Web Worker.** The engine and the model run off the main thread, so the court keeps moving while 100 runs are computed.
 
-**One store, three looks.** A look only decides how to draw a `Scene` (who is where, which lines, which ghost) and how to turn a pointer into court feet. The modes, rules and wording are shared, so a fix lands in all three.
+**One store, three looks.** A look only decides how to draw a `Scene` (who is where, which lines, which ghost) and how to turn a pointer into court feet. The modes and rules are shared, so a fix lands in all three. Tactics room and Glass floor also share their panels; Game programme has its own.
 
 **The playhead lives outside React.** `clock.t` changes 60 times a second. Keeping it in component state would re-render the panels every frame.
 

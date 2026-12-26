@@ -1,1 +1,1 @@
-import Room from "@/ui/Room"; export default function Page() { return <Room />; }
+import Programme from "@/ui/Programme"; export default function Page() { return <Programme />; }

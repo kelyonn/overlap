@@ -68,3 +68,39 @@ When an off-ball attacker is moved 12 feet, the nearest defender ends up 4.9 ft 
 These two checks cover real attacks only. Drawn plays are a harder test, and the defence is too soft on them: see [limitations](limitations.md).
 
 Is the shot model fair on long possessions? Over all 6,760 test shots taken at least 4.5 seconds in, it expects 0.972 points and the real shots scored 0.956 (difference 0.016, standard error 0.014), so there is no clear bias.
+
+# Football models
+
+All numbers are from the five test matches. That is a small sample: treat them as rougher than the basketball ones.
+
+## Movement
+
+The same transformer as basketball, predicting ten defenders and the keeper. Trained on 16,148 windows from 13 matches, tested on 6,569 from 5 others. Players the cameras could not see were estimated by the data provider, so they count towards neither training nor the score.
+
+| Model | Average | After 1 s | After 3 s |
+|---|---|---|---|
+| Everyone stands still | 4.02 m | 2.61 m | 7.26 m |
+| Everyone keeps their speed | 2.02 m | 0.79 m | 4.85 m |
+| Transformer, 5,000 steps | 0.94 m | 0.39 m | 2.07 m |
+| **Then 2,000 more with three-second rollouts (used)** | **0.89 m** | **0.39 m** | **1.92 m** |
+
+The second stage was added because defenders slowly drifted off the shooter in longer simulations. The need for it was spotted on the library attacks, which come from the test matches; the weights were chosen on the validation matches.
+
+## Shots and lost balls
+
+| | Tested on | Really happened | Predicted | Log loss | Always the average |
+|---|---|---|---|---|---|
+| Shot goes in | 1,270 shots | 9.2% | 8.6% | 0.253 | 0.308 |
+| Pass is lost | 1,880 passes | 11.7% | 12.8% | 0.258 | 0.363 |
+
+Shots use distance, angle, defenders in the way, the nearest defender and where the keeper stands. They are fitted on 3,068 StatsBomb shots, and passes on 5,430 SkillCorner passes.
+
+## The whole simulator
+
+All 43 library attacks replayed from four seconds before the shot:
+
+| Check | Real defenders | Simulated defenders |
+|---|---|---|
+| Chance the shot goes in | 7.1% | 9.0% |
+
+**The simulated defence is too soft**, by about 2 goals in 100. When an attacker without the ball is moved 8 metres, the nearest defender ends up 1.4 m from where they would have been, and the farthest 0.1 m. None of the 89 real passes was wrongly called offside.

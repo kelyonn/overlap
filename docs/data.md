@@ -1,5 +1,7 @@
 # Data
 
+Overlap has two sports with separate sources. Basketball comes first below; [football](#football) follows.
+
 ## Where it comes from
 
 SportVU optical tracking from the 2015-16 NBA season, as collected in the public GitHub repository [sealneaward/nba-movement-data](https://github.com/sealneaward/nba-movement-data), together with its play-by-play files. Cameras recorded all ten players and the ball 25 times a second.
@@ -41,3 +43,17 @@ Games, not possessions, are assigned by a hash of the game id: 509 to training, 
 | `holder` | Who has the ball at frame 0 |
 | `passes` | `[leaves, caught, from, to]` in frames |
 | `d` | Movement: 23 integers a frame (ten players x and y, ball x, y and height), in tenths of a foot, each frame stored as the change from the one before |
+
+## Football
+
+**Tracking** comes from [SkillCorner Open Data](https://github.com/SkillCorner/opendata): 20 A-League matches from 2024/25, MIT licence, credit requested. Positions are worked out from broadcast video, so players outside the picture are the provider's estimates. Defenders were really on camera 62 to 85% of the time, depending on the match.
+
+**Shots** come from [StatsBomb Open Data](https://github.com/statsbomb/open-data): 230 matches from the 2018 and 2022 World Cups and Euro 2020 and 2024. Its terms are stricter. The data may not be redistributed or used commercially, and anything published from it must name StatsBomb and show its logo. This repository contains none of the data, only the eight fitted numbers in `web/src/engine/football-odds.json`. The logo is shown wherever football results appear. **Get permission from StatsBomb before any commercial use.**
+
+`etl/football.py` turns each match so the attack always goes towards the same goal and resamples it to 5 frames a second for training. The training windows are open play with the ball in the attacking half of the pitch.
+
+**Splits.** 13 matches to train, 2 to validate, 5 to test. The play library uses the five test matches only.
+
+**The library** (`etl/football_library.py`) holds 43 attacks that end in a shot, 4 of them goals. Another 18 were dropped because the ball could not be followed cleanly from player to player.
+
+The file format is the same as basketball's, in metres instead of feet, with ten attackers, ten defenders, the keeper and the ball. `quarter` is the half, and `clock` is seconds since kick-off.

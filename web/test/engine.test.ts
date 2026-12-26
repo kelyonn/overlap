@@ -81,7 +81,14 @@ describe("plays", () => {
   it("a new line replaces the route", () => expect(scriptOf(l, { from: 10, trails: { 2: [[24, 7], [10, 7]] } }).paths[2].at(-1)).toEqual([10, 7]));
   it("the handler can pass or shoot instead", () => {
     expect(scriptOf(l, { from: 10, trails: {}, ball: { type: "shoot" } }).actions).toHaveLength(1);
-    expect(scriptOf(l, { from: 10, trails: {}, ball: { type: "pass", to: 4 } }).actions[0]).toMatchObject({ type: "pass", to: 4 });
+    expect(scriptOf(l, { from: 10, trails: {}, ball: { type: "pass", to: [4] } }).actions[0]).toMatchObject({ type: "pass", to: 4 });
+  });
+  it("passes in a chain happen in order, and the last to catch it shoots", async () => {
+    const s = scriptOf(l, { from: 10, trails: { 3: [[24, 7], [10, 7]] }, ball: { type: "pass", to: [1, 3, 0] } }), t = s.actions.map((a) => a.t);
+    expect(s.actions.map((a) => (a.type === "pass" ? a.to : a.type))).toEqual([1, 3, 0, "shot"]);
+    t.slice(1).forEach((x, i) => expect(x - t[i]).toBeGreaterThan(0.2));
+    const [r] = await simulate(s, { style: "man" }), o = (r.steps - 1) * 22, near = [0, 1, 2, 3, 4].map((k) => Math.hypot(r.frames[o + k * 2] - r.frames[o + 20], r.frames[o + k * 2 + 1] - r.frames[o + 21]));
+    expect(near.indexOf(Math.min(...near))).toBe(0);
   });
   it("drops into a real moment with five different players", () => {
     const { script, cast, setup } = dropIn(play, l, 10);

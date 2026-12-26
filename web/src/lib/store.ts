@@ -1,7 +1,8 @@
 "use client";
 import { create } from "zustand";
 import C from "@/engine/constants.json";
-import { blank, borrow, compile, dropIn, drawnHolder, fromLink, holderAt, HZ, scriptOf, SETS, spot, toLink, unpack, at,
+import { BASKETBALL, FOOTBALL, gameOf, list, sizeOf, type Game } from "@/engine/game";
+import { blank, borrow, compile, dropIn, drawnHolder, flight, fromLink, holderAt, HZ, scriptOf, SETS, spot, toLink, unpack, at,
   type Card, type Drawn, type Loaded, type Play, type Rewrite } from "@/engine/plays";
 import { AVERAGE, sayDrawn, sayRewrite, summarise, type Summary, type Tweak } from "@/engine/coach";
 import { dist, winChance } from "@/engine/odds";
@@ -9,17 +10,26 @@ import type { DefenceStyle, Run, XY } from "@/engine/types";
 import { askCoach, lastMs, runSim } from "./engine";
 
 export type Mode = "home" | "replay" | "studio" | "clash" | "book";
-export const NAMES: Record<string, string> = { ATL: "Atlanta", BKN: "Brooklyn", BOS: "Boston", CHA: "Charlotte", CHI: "Chicago", CLE: "Cleveland", DAL: "Dallas", DEN: "Denver", DET: "Detroit", GSW: "Golden State", HOU: "Houston", IND: "Indiana", LAC: "LA Clippers", LAL: "LA Lakers", MEM: "Memphis", MIA: "Miami", MIL: "Milwaukee", MIN: "Minnesota", NOP: "New Orleans", NYK: "New York", OKC: "Oklahoma City", ORL: "Orlando", PHI: "Philadelphia", PHX: "Phoenix", POR: "Portland", SAC: "Sacramento", SAS: "San Antonio", TOR: "Toronto", UTA: "Utah", WAS: "Washington" };
-export const STYLES: { id: DefenceStyle; name: string; what: string }[] = [
-  { id: "real", name: "Real NBA", what: "Learned from 2015-16 tracking" },
-  { id: "man", name: "Man to man", what: "Each defender stays with one player" },
-  { id: "zone", name: "2-3 zone", what: "Each defender guards an area" },
-  { id: "press", name: "Press", what: "Tight, and two trap the ball" }];
+export const NAMES: Record<string, string> = { ATL: "Atlanta", BKN: "Brooklyn", BOS: "Boston", CHA: "Charlotte", CHI: "Chicago", CLE: "Cleveland", DAL: "Dallas", DEN: "Denver", DET: "Detroit", GSW: "Golden State", HOU: "Houston", IND: "Indiana", LAC: "LA Clippers", LAL: "LA Lakers", MEM: "Memphis", MIA: "Miami", MIL: "Milwaukee", MIN: "Minnesota", NOP: "New Orleans", NYK: "New York", OKC: "Oklahoma City", ORL: "Orlando", PHI: "Philadelphia", PHX: "Phoenix", POR: "Portland", SAC: "Sacramento", SAS: "San Antonio", TOR: "Toronto", UTA: "Utah", WAS: "Washington",
+  AUC: "Auckland", BRR: "Brisbane", CCM: "Central Coast", MEL: "Melbourne City", NEW: "Newcastle", PER: "Perth", WEU: "Western United" };
+export type Sport = Game["id"];
+type Style = { id: DefenceStyle; name: string; what: string };
+export const STYLES: Record<Sport, Style[]> = { basketball: [
+  { id: "real", name: "Real NBA", what: "Real NBA learned to defend from 509 real games." },
+  { id: "man", name: "Man to man", what: "Each defender stays with one player." },
+  { id: "zone", name: "2-3 zone", what: "Each defender guards an area." },
+  { id: "press", name: "Press", what: "Tight, and two trap the ball." }], football: [
+  { id: "real", name: "Real A-League", what: "Real A-League learned to defend from 13 real matches." },
+  { id: "man", name: "Man to man", what: "Each defender stays with one player, and the keeper stays home." },
+  { id: "zone", name: "4-4-2 block", what: "Two lines of four that shift with the ball." },
+  { id: "press", name: "High press", what: "Tight marking, and three go to the ball." }] };
+const DIR: Record<Sport, string> = { basketball: "/plays/", football: "/football/" };
 
 /** Playhead in seconds. Lives outside React so 60 frames a second cause no renders. */
-export const clock = { t: 0, playing: false, speed: 1 };
+export const clock = { t: 0, playing: false };
 
 interface State {
+  sport: Sport;
   mode: Mode; cards: Card[]; error: string; badLink: boolean; scores: Record<string, number>; busy: string; tick: number; ms: number;
   team: string; tag: string;
   real: Loaded | null; rewrite: Rewrite | null; pair: { real: Run; mine: Run; say: string[] } | null;
@@ -33,10 +43,12 @@ export const SIM_DT = C.dt;
 
 const empty = { pair: null, runs: null, sum: null, tweaks: null, clash: null, drag: null, link: "" };
 export const useLab = create<State>(() => ({
-  mode: "home", cards: [], error: "", badLink: false, scores: {}, busy: "", tick: 0, ms: 0, team: "", tag: "", real: null, rewrite: null,
+  sport: "basketball", mode: "home", cards: [], error: "", badLink: false, scores: {}, busy: "", tick: 0, ms: 0, team: "", tag: "", real: null, rewrite: null,
   drawn: blank(), tool: "run", style: "real", book: [], clashPlay: null, moment: null, from: 0, ...empty,
 }));
 const set = useLab.setState, get = useLab.getState;
+/** Sizes and speeds of the sport on show. */
+export const game = () => (get().sport === "football" ? FOOTBALL : BASKETBALL);
 const bump = () => set((s) => ({ tick: s.tick + 1 }));
 
 export function play(on = !clock.playing) {
@@ -55,22 +67,48 @@ export async function start() {
   try { set({ book: (JSON.parse(localStorage.getItem("overlap.book") ?? "[]") as string[]).map(fromLink).filter((d): d is Drawn => !!d).map((d, i) => ({ ...d, id: `b${i}` })) }); }
   catch { set({ error: "Your saved playbook could not be read in this browser." }); }
   try { set({ scores: JSON.parse(localStorage.getItem("overlap.scores") ?? "{}") ?? {} }); } catch { /* scores are a nicety; the plays still open */ }
+  const hash = location.hash.startsWith("#play=") ? location.hash.slice(6) : null, shared = hash ? fromLink(hash) : null;
+  if (!(await library(shared ? gameOf(shared.start.length).id : "basketball"))) { started = false; return; }
+  if (hash !== null && !shared) set({ badLink: true, error: "That share link is damaged, so it could not be opened." });
+  if (shared) { set({ mode: "studio", drawn: shared }); clock.playing = false; } else play(!still());
+}
+
+const kept: Partial<Record<Sport, Drawn>> = {}; // an unsaved drawing survives a trip to the other sport
+/** Load one sport's plays and put its first one on show. */
+async function library(sport: Sport) {
+  const mine = ++ticket;
+  kept[get().sport] = get().drawn;
+  set({ sport, cards: [], real: null, rewrite: null, moment: null, clashPlay: null, team: "", tag: "", style: "real", busy: "", error: "", drawn: kept[sport] ?? blank(Object.keys(SETS[sport])[0]), ...empty });
+  clock.t = 0;
   try {
-    const cards = (await fetch("/plays/index.json").then((r) => { if (!r.ok) throw 0; return r.json(); })) as Card[];
+    const r = await fetch(`${DIR[sport]}index.json`);
+    if (!r.ok) throw 0;
+    const cards = (await r.json()) as Card[];
+    if (mine !== ticket) return true; // the user has already switched again
     set({ cards });
-    const shared = location.hash.startsWith("#play=") ? fromLink(location.hash.slice(6)) : null;
-    const first = cards.find((c) => c.tags.includes("ball movement") && c.result === "made") ?? cards[0];
+    const first = cards.find((c) => c.tags.includes(sport === "football" ? "passing move" : "ball movement") && c.result === "made") ?? cards.find((c) => c.result === "made") ?? cards[0];
     if (first) await open(first.id);
-    if (location.hash.startsWith("#play=") && !shared) set({ badLink: true, error: "That share link is damaged, so it could not be opened." });
-    if (shared) { set({ mode: "studio", drawn: shared }); clock.playing = false; } else play(!still());
-  } catch { set({ error: "The play library did not load. Check your connection and reload the page." }); started = false; }
+    return true;
+  } catch { if (mine === ticket) set({ error: "The play library did not load. Check your connection and reload the page." }); return false; }
+}
+/** Change sport and stay on the same page. */
+export async function switchTo(sport: Sport) {
+  if (sport === get().sport) return;
+  await library(sport);
+  if (get().sport === sport) go(get().mode);
+}
+/** Open a saved play in the Studio or in Clash, whichever sport it belongs to. */
+export async function take(d: Drawn, mode: "studio" | "clash") {
+  await switchTo(gameOf(d.start.length).id);
+  go(mode);
+  if (mode === "studio") edit({ ...d }); else pickPlay(d);
 }
 
 const cache = new Map<string, Loaded>();
 async function load(id: string) {
   const hit = cache.get(id);
   if (hit) return hit;
-  const r = await fetch(`/plays/${id}.json`);
+  const r = await fetch(`${DIR[get().sport]}${id}.json`);
   if (!r.ok) throw new Error("That play did not load. Try another one.");
   const l = unpack((await r.json()) as Play);
   cache.set(id, l);
@@ -112,6 +150,18 @@ export function freeze() {
 export const unfreeze = () => { ticket++; set({ rewrite: null, pair: null, busy: "", drag: null }); play(true); };
 export const setBall = (ball: Rewrite["ball"]) => { set((s) => ({ rewrite: s.rewrite && { ...s.rewrite, ball }, pair: null })); };
 
+/** Add a pass to the end of the chain. Whoever has the ball by then cannot pass to himself. */
+export function passTo(to: number) {
+  const { real, rewrite } = get();
+  if (!real || !rewrite) return;
+  const chain = rewrite.ball?.type === "pass" ? rewrite.ball.to : [];
+  if (to !== (chain.at(-1) ?? holderAt(real.play, rewrite.from))) setBall({ type: "pass", to: [...chain, to] });
+}
+export function dropPass() {
+  const b = get().rewrite?.ball;
+  if (b?.type === "pass") setBall(b.to.length > 1 ? { type: "pass", to: b.to.slice(0, -1) } : undefined);
+}
+
 export const resim = () => {
   const { real, rewrite } = get();
   if (!real || !rewrite) return;
@@ -133,12 +183,12 @@ export function saveReal() {
 /* ---------- Playbook Studio ---------- */
 
 export const edit = (d: Partial<Drawn>) => { ticket++; set((s) => ({ drawn: { ...s.drawn, ...d }, runs: null, sum: null, tweaks: null, busy: "", link: "" })); };
-export const newPlay = (name = "Five out") => { if (SETS[name]) edit(blank(name)); clock.t = 0; clock.playing = false; };
+export const newPlay = (name: string) => { if (SETS[get().sport][name]) edit(blank(name)); clock.t = 0; clock.playing = false; };
 export const setStyle = (style: DefenceStyle) => { ticket++; set({ style, runs: null, sum: null, tweaks: null, busy: "" }); };
 
 export function undo() {
   const { drawn: d } = get(), m = d.moves.at(-1), p = d.passes.at(-1);
-  if (p && (!m || p.t >= m.t)) edit({ passes: d.passes.slice(0, -1) }); else if (m) edit({ moves: d.moves.slice(0, -1) });
+  if (p && (!m || p.t >= m.t)) { clock.t = p.t; edit({ passes: d.passes.slice(0, -1) }); } else if (m) edit({ moves: d.moves.slice(0, -1) });
 }
 
 export const test = () => {
@@ -206,16 +256,17 @@ export function swing(l: Loaded, from: number, points: number) {
 /* ---------- what is on the court right now ---------- */
 
 export interface Scene {
-  /** 11 x 2: attackers, defenders, ball. */
-  solid: Float32Array | null; ghost: Float32Array | null; ballZ: number;
-  fan: Run[] | null; fanStep: number; lines: { who: number; path: XY[]; kind: "run" | "pass" | "new" }[];
-  labels: string[]; meter: number | null; ghostMeter: number | null;
+  /** Two numbers per body: attackers, defenders, ball. */
+  solid: Float32Array | null; ghost: Float32Array | null;
+  lines: { who: number; path: XY[]; kind: "run" | "pass" | "new" }[];
+  labels: string[];
 }
 
 /** The attacker nearest the ball. Works for any frame being drawn, real or simulated. */
 export function onBall(p: Float32Array) {
   let who = 0, best = 1e9;
-  for (let k = 0; k < 5; k++) { const d = dist(p[k * 2], p[k * 2 + 1], p[20], p[21]); if (d < best) { best = d; who = k; } }
+  const g = game(), b = (g.A + g.D) * 2;
+  for (let k = 0; k < g.A; k++) { const d = dist(p[k * 2], p[k * 2 + 1], p[b], p[b + 1]); if (d < best) { best = d; who = k; } }
   return who;
 }
 
@@ -228,92 +279,96 @@ export function duration() {
   return s.pair ? s.rewrite!.from / HZ + (Math.max(s.pair.real.steps, s.pair.mine.steps) - 1) * C.dt : base;
 }
 
-function runAt(r: Run, t: number, out = new Float32Array(22)) {
-  const f = Math.max(0, Math.min(r.steps - 1, t / C.dt)), i = Math.floor(f), j = Math.min(r.steps - 1, i + 1), u = f - i;
-  for (let k = 0; k < 22; k++) out[k] = r.frames[i * 22 + k] * (1 - u) + r.frames[j * 22 + k] * u;
+function runAt(r: Run, t: number) {
+  const n = r.frames.length / r.steps, out = new Float32Array(n), f = Math.max(0, Math.min(r.steps - 1, t / C.dt)), i = Math.floor(f), j = Math.min(r.steps - 1, i + 1), u = f - i;
+  for (let k = 0; k < n; k++) out[k] = r.frames[i * n + k] * (1 - u) + r.frames[j * n + k] * u;
   return out;
 }
 function realAt(l: Loaded, t: number) {
-  const f = Math.max(0, Math.min(l.count - 1, t * HZ)), i = Math.floor(f), j = Math.min(l.count - 1, i + 1), u = f - i, out = new Float32Array(22);
-  for (let k = 0; k < 22; k++) out[k] = l.frames[i * 23 + k] * (1 - u) + l.frames[j * 23 + k] * u;
-  return { p: out, z: l.frames[i * 23 + 22] * (1 - u) + l.frames[j * 23 + 22] * u };
+  const f = Math.max(0, Math.min(l.count - 1, t * HZ)), i = Math.floor(f), j = Math.min(l.count - 1, i + 1), u = f - i, n = l.row - 1, out = new Float32Array(n);
+  for (let k = 0; k < n; k++) out[k] = l.frames[i * l.row + k] * (1 - u) + l.frames[j * l.row + k] * u;
+  return out;
 }
-const meterAt = (r: Run, t: number) => r.meter[Math.max(0, Math.min(r.steps - 1, Math.round(t / C.dt)))];
-const numbers = ["1", "2", "3", "4", "5"];
+const numbers = list(FOOTBALL.A).map((k) => String(k + 1));
 
 export function scene(): Scene {
-  const s = get(), t = clock.t, none = { ghost: null, fan: null, fanStep: 0, ballZ: 4, meter: null, ghostMeter: null, lines: [] as Scene["lines"] };
+  const s = get(), G = game(), t = clock.t, none = { ghost: null, lines: [] as Scene["lines"] };
   const dragged = s.drag ? [{ who: s.drag.who, path: s.drag.path, kind: (s.mode === "studio" && s.tool === "pass" ? "pass" : "new") as "new" | "pass" }] : [];
   if (s.mode === "studio") {
     const d = s.drawn, lines: Scene["lines"] = [...d.moves.map((m) => ({ who: m.who, path: m.path, kind: "run" as const })),
       ...d.passes.map((p) => { const a = drawnHolder(d, p.t - 0.01); return { who: a, path: [spot(d, a, p.t), spot(d, p.to, p.t + 0.4)], kind: "pass" as const }; }), ...dragged];
     if (s.runs && s.sum) {
       const r = s.runs[s.sum.best];
-      return { ...none, solid: runAt(r, t), fan: s.runs, fanStep: t / C.dt, lines, labels: numbers, meter: meterAt(r, t) };
+      return { ...none, solid: runAt(r, t), lines, labels: numbers };
     }
-    const h = drawnHolder(d, t), p = new Float32Array(22).fill(-99);
-    for (let k = 0; k < 5; k++) p.set(spot(d, k, t), k * 2);
-    p.set(spot(d, h, t), 20);
+    const h = drawnHolder(d, t), p = new Float32Array(sizeOf(G)).fill(-99);
+    for (let k = 0; k < G.A; k++) p.set(spot(d, k, t), k * 2);
+    p.set(spot(d, h, t), (G.A + G.D) * 2);
     return { ...none, solid: p, lines, labels: numbers };
   }
   if (s.mode === "clash" && s.moment) {
     const m = s.moment, labels = m.play.players.map((p) => p[1]);
     if (s.clash) {
       const r = s.clash.runs[s.clash.sum.best];
-      return { ...none, solid: runAt(r, t), fan: s.clash.runs, fanStep: t / C.dt, labels, meter: meterAt(r, t) };
+      return { ...none, solid: runAt(r, t), labels };
     }
     const lines = s.clashPlay ? dropIn(s.clashPlay, m, s.from).script.paths.map((path, who) => ({ who, path, kind: "new" as const })) : [];
-    return { ...none, solid: realAt(m, s.from / HZ).p, lines, labels };
+    return { ...none, solid: realAt(m, s.from / HZ), lines, labels };
   }
   if (!s.real) return { ...none, solid: null, labels: [] };
   const l = s.real, labels = l.play.players.map((p) => p[1]);
   // before the freeze both versions are the same play, so there is only one to draw
   if (s.pair && s.rewrite && t >= s.rewrite.from / HZ) {
     const u = t - s.rewrite.from / HZ, real = realAt(l, t);
-    return { ...none, solid: real.p, ballZ: real.z, ghost: runAt(s.pair.mine, u), labels, meter: meterAt(s.pair.real, u), ghostMeter: meterAt(s.pair.mine, u) };
+    return { ...none, solid: real, ghost: runAt(s.pair.mine, u), labels };
   }
   const real = realAt(l, t);
-  return { ...none, solid: real.p, ballZ: real.z, labels,
+  return { ...none, solid: real, labels,
     lines: [...Object.entries(s.rewrite?.trails ?? {}).map(([who, path]) => ({ who: +who, path, kind: "new" as const })), ...dragged] };
 }
 
-/* ---------- drawing on the court; every version calls these with court feet ---------- */
+/* ---------- drawing on the court; every version calls these with court feet or pitch metres ---------- */
 
 /** True when the court is for drawing on, so a finger there should not scroll the page. */
 export const useDrawing = () => useLab((s) => (s.mode === "studio" && !s.runs) || (s.mode === "replay" && !!s.rewrite && !s.pair));
 
 export const canDraw = () => { const s = get(); return s.mode === "studio" ? !clock.playing : s.mode === "replay" && !!s.rewrite && !s.pair; };
 
-export function down(x: number, y: number, reach = 3.5): boolean {
+export function down(x: number, y: number, reach = game().reach): boolean {
   if (!canDraw()) return false;
   const s = get(), p = scene().solid;
   if (!p) return false;
   let who = -1, best = reach;
-  for (let k = 0; k < 5; k++) { const d = dist(p[k * 2], p[k * 2 + 1], x, y); if (d < best) { best = d; who = k; } }
+  for (let k = 0; k < game().A; k++) { const d = dist(p[k * 2], p[k * 2 + 1], x, y); if (d < best) { best = d; who = k; } }
   if (who < 0) return false;
   if (s.mode === "studio" && s.tool === "pass" && who !== drawnHolder(s.drawn, clock.t)) { set({ error: "Start a pass from the player with the ball." }); return false; }
   set({ drag: { who, path: [[p[who * 2], p[who * 2 + 1]]] }, error: "" });
   return true;
 }
+const inside = (x: number, y: number): XY => { const g = game(); return [Math.max(0.5, Math.min(g.depth - 0.5, x)), Math.max(0.5, Math.min(g.width - 0.5, y))]; };
 export function move(x: number, y: number) {
   const g = get().drag;
   if (!g) return;
-  const q: XY = [Math.max(0.5, Math.min(46.5, x)), Math.max(0.5, Math.min(49.5, y))], l = g.path.at(-1)!;
-  if (dist(q[0], q[1], l[0], l[1]) > 0.7) set({ drag: { who: g.who, path: [...g.path, q] } });
+  const q = inside(x, y), l = g.path.at(-1)!;
+  if (dist(q[0], q[1], l[0], l[1]) > game().grain) set({ drag: { who: g.who, path: [...g.path, q] } });
 }
 export function up() {
   const s = get(), g = s.drag;
   set({ drag: null });
   if (!g || g.path.length < 2) return;
   if (s.mode === "replay" && s.rewrite) return set({ rewrite: { ...s.rewrite, trails: { ...s.rewrite.trails, [g.who]: g.path } }, pair: null });
-  const t = Math.round(clock.t * 10) / 10, d = s.drawn;
+  const G = game(), t = Math.round(clock.t * 10) / 10, d = s.drawn;
   if (s.tool === "pass") {
     const e = g.path.at(-1)!;
-    const near = [0, 1, 2, 3, 4].filter((k) => k !== g.who).map((k) => { const p = spot(d, k, t + 0.4); return [dist(p[0], p[1], e[0], e[1]), k]; }).sort((a, b) => a[0] - b[0])[0];
-    if (near[0] > 7) return set({ error: "Finish the pass on a teammate." });
-    return edit({ passes: [...d.passes.filter((p) => p.t < t), { t, to: near[1] }], shotAt: Math.max(d.shotAt, Math.round((t + 1.2) * 10) / 10) });
+    const near = list(G.A).filter((k) => k !== g.who).map((k) => { const p = spot(d, k, t + 0.4); return [dist(p[0], p[1], e[0], e[1]), k]; }).sort((a, b) => a[0] - b[0])[0];
+    if (near[0] > G.catchR) return set({ error: "Finish the pass on a teammate." });
+    const caught = Math.ceil((t + flight(spot(d, g.who, t), spot(d, near[1], t + 0.4), G)) * 10) / 10, shotAt = Math.max(d.shotAt, Math.round(Math.max(t + 1.2, caught + 0.6) * 10) / 10);
+    if (shotAt > 14) return set({ error: "A play can last 14 seconds at most. Undo something to make room." });
+    // move on to the catch, so the next pass follows this one instead of replacing it
+    clock.t = caught;
+    return edit({ passes: [...d.passes.filter((p) => p.t < t), { t, to: near[1] }], shotAt });
   }
-  const dur = g.path.reduce((a, q, i) => (i ? a + dist(q[0], q[1], g.path[i - 1][0], g.path[i - 1][1]) : 0), 0) / 15;
+  const dur = g.path.reduce((a, q, i) => (i ? a + dist(q[0], q[1], g.path[i - 1][0], g.path[i - 1][1]) : 0), 0) / G.runSpeed;
   edit({ moves: [...d.moves.filter((m) => m.who !== g.who || m.t < t), { who: g.who, t, path: g.path }], shotAt: Math.max(d.shotAt, Math.ceil((t + dur) * 10) / 10) });
 }
 
@@ -322,7 +377,7 @@ export function nudge(who: number, dx: number, dy: number) {
   if (!canDraw()) return;
   const s = get(), p = scene().solid!, here: XY = [p[who * 2], p[who * 2 + 1]];
   const old = s.mode === "replay" ? s.rewrite!.trails[who] : s.drawn.moves.filter((m) => m.who === who && m.t >= clock.t - 0.05).at(-1)?.path;
-  const e = old?.at(-1) ?? here, to: XY = [Math.max(0.5, Math.min(46.5, e[0] + dx)), Math.max(0.5, Math.min(49.5, e[1] + dy))];
+  const e = old?.at(-1) ?? here, to = inside(e[0] + dx, e[1] + dy);
   set({ drag: { who, path: old ? [...old, to] : [here, to] }, ...(s.mode === "studio" ? { tool: "run" as const } : {}) });
   up();
 }

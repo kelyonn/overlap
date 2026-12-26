@@ -53,22 +53,24 @@ class Block(nn.Module):
 
 
 class Movement(nn.Module):
-    def __init__(self, graph=False, d=D, layers=LAYERS):
+    def __init__(self, graph=False, d=D, layers=LAYERS, roles=(0,) * 5 + (1,) * 5 + (2,), goal=C["hoop"]):
         super().__init__()
+        self.n = len(roles)   # bodies, ball last; the defenders are every body between the attackers (role 0) and the ball
+        self.a = roles.count(0)
         self.inp = nn.Linear(H * 2 + (H - 1) * 2 + 4, d)
-        self.role, self.team = nn.Embedding(3, d), nn.Embedding(LEAGUE + 1, d)
+        self.role, self.team = nn.Embedding(len(set(roles)), d), nn.Embedding(LEAGUE + 1, d)
         self.blocks = nn.ModuleList(Block(d, graph) for _ in range(layers))
         self.norm, self.out = nn.LayerNorm(d), nn.Linear(d, 4)
         nn.init.zeros_(self.out.weight); nn.init.zeros_(self.out.bias)
-        self.register_buffer("roles", torch.tensor([0] * 5 + [1] * 5 + [2]))
-        self.register_buffer("hoop", torch.tensor(C["hoop"]))
+        self.register_buffer("roles", torch.tensor(roles))
+        self.register_buffer("hoop", torch.tensor(goal))
 
     def encode(self, h, team, hide=None):
         B = h.shape[0]
         now = h[:, -1]
-        track = (h - now[:, None]).permute(0, 2, 1, 3).reshape(B, 11, H * 2) / 5
-        vel = (h[:, 1:] - h[:, :-1]).permute(0, 2, 1, 3).reshape(B, 11, (H - 1) * 2)
-        x = self.inp(torch.cat([track, vel, (now - self.hoop) / 25, (now - now[:, 10:11]) / 25], -1))
+        track = (h - now[:, None]).permute(0, 2, 1, 3).reshape(B, self.n, H * 2) / 5
+        vel = (h[:, 1:] - h[:, :-1]).permute(0, 2, 1, 3).reshape(B, self.n, (H - 1) * 2)
+        x = self.inp(torch.cat([track, vel, (now - self.hoop) / 25, (now - now[:, -1:]) / 25], -1))
         diff = (now[:, :, None] - now[:, None]) / 25
         rel = torch.cat([diff, (diff ** 2).sum(-1, keepdim=True).add(1e-6).sqrt()], -1)
         if hide is not None:
@@ -79,9 +81,10 @@ class Movement(nn.Module):
         return self.norm(x)
 
     def forward(self, h, team):
-        o = self.out(self.encode(h, team)[:, 5:10])
+        d = slice(self.a, self.n - 1)
+        o = self.out(self.encode(h, team)[:, d])
         # a correction to carrying on at the current speed
-        return torch.cat([h[:, -1, 5:10] - h[:, -2, 5:10] + o[..., :2], o[..., 2:].clamp(-5, 1.5) - 1.5], -1)
+        return torch.cat([h[:, -1, d] - h[:, -2, d] + o[..., :2], o[..., 2:].clamp(-5, 1.5) - 1.5], -1)
 
 
 def rollout(model, x, team, steps):

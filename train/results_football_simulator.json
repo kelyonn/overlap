@@ -1,0 +1,17 @@
+{
+ "plays": 43,
+ "chanceRealDefence": 0.071,
+ "chanceSimulated": 0.09,
+ "kept": 0.692,
+ "nearestMoves": 1.422,
+ "farthestMoves": 0.129,
+ "runs": {
+  "Overlap and cut back": 0.061,
+  "One-two through the middle": 0.107,
+  "Switch and shoot": 0.021
+ },
+ "realPasses": 89,
+ "lookOffside": 0,
+ "clashMs": 677,
+ "clashSteps": 57
+}

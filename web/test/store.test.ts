@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { Loaded } from "@/engine/plays";
 import type { Run } from "@/engine/types";
 import { SETS } from "@/engine/plays";
-import { cancel, clock, newPlay, onBall, savePlay, scene, scoreOf, useLab } from "@/lib/store";
+import { cancel, clock, down, move, newPlay, onBall, savePlay, scene, scoreOf, undo, up, useLab } from "@/lib/store";
 
 it("finds the attacker with the ball in any frame, not just the first one", () => {
   const p = new Float32Array(22).fill(0);
@@ -32,3 +32,14 @@ it("keeps a tested play's score with that play, and drops it once the play chang
 });
 
 it("stops waiting when cancelled", () => { useLab.setState({ busy: "Asking the defence" }); cancel(); expect(useLab.getState().busy).toBe(""); });
+
+it("draws one pass after another without touching the timeline", () => {
+  useLab.setState({ mode: "studio", tool: "pass" }); newPlay("Five out");
+  const at = SETS.basketball["Five out"], pass = (a: number, b: number) => { expect(down(...at[a])).toBe(true); move(...at[b]); up(); };
+  pass(0, 1); pass(1, 0); pass(0, 2);
+  const { passes, shotAt } = useLab.getState().drawn;
+  expect(passes.map((p) => p.to)).toEqual([1, 0, 2]);
+  expect(passes[1].t).toBeGreaterThan(passes[0].t); expect(passes[2].t).toBeGreaterThan(passes[1].t); expect(shotAt).toBeGreaterThan(passes[2].t);
+  undo(); pass(0, 3);
+  expect(useLab.getState().drawn.passes.map((p) => p.to)).toEqual([1, 0, 3]);
+});

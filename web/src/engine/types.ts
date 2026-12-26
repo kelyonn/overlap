@@ -2,7 +2,7 @@ export type XY = [number, number];
 export type DefenceStyle = "real" | "man" | "zone" | "press";
 export type Action = { t: number; type: "pass"; to: number } | { t: number; type: "shot" };
 
-/** What the engine runs: where the attackers go, what the ball does, where defenders start. Feet and seconds. */
+/** What the engine runs: where the attackers go, what the ball does, where defenders start. Feet or metres (see game.ts) and seconds. */
 export interface Script {
   /** One path per attacker, sampled every `dt` (0.2 s). Index 0 is t = 0. */
   paths: XY[][];
@@ -25,7 +25,7 @@ export interface SimOptions {
 export type Outcome = "made" | "missed" | "turnover";
 
 export interface Run {
-  /** steps x 11 x 2: five attackers, five defenders, ball. */
+  /** steps x bodies x 2: attackers, defenders, ball. */
   frames: Float32Array;
   steps: number;
   outcome: Outcome;
@@ -34,8 +34,9 @@ export interface Run {
   keep: number;
   /** Chance the shot goes in, if it gets off. */
   shot: number;
-  value: 2 | 3;
-  /** keep x shot x value: expected points, with no coin flips in it. */
+  /** 2 or 3 points in basketball, 1 goal in football. */
+  value: number;
+  /** keep x shot x value: expected points or goals, with no coin flips in it. */
   expected: number;
   shotAt: XY;
   openness: number;
@@ -44,7 +45,7 @@ export interface Run {
   lostAt: number | null;
 }
 
-/** history is [B, H, 11, 2]; returns B x 5 x 4: mean dx, dy and log std of each, for the next dt. */
+/** history is [B, H, bodies, 2]; returns B x defenders x 4: mean dx, dy and log std of each, for the next dt. */
 export interface Predictor {
   predict(history: Float32Array, batch: number, team: number): Promise<Float32Array>;
 }

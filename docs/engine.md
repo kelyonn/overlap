@@ -23,6 +23,8 @@ Attackers follow a script. Defenders react to it. Time moves in steps of 0.2 sec
 | 2-3 zone | Written rules: five areas that slide with the ball, nearest one steps out |
 | Press | Written rules: tight on everyone, and two defenders trap the ball |
 
+Football swaps in its own versions: man to man with the keeper at home, a 4-4-2 block that shifts with the ball, and a high press.
+
 The last three are written by hand because the data does not say which defence a team was playing, so they cannot be learned from it.
 
 ## Scoring a run
@@ -40,3 +42,15 @@ Runs are scored on that number, not on whether a simulated coin flip went in. Av
 ## Repeatable
 
 Every run takes a seed. The same seed gives the same result in the browser and in Python.
+
+## Football
+
+The same simulator plays both sports. `web/src/engine/game.ts` holds what differs: how many players, the size of the pitch, top speeds, and how fast a pass travels. The sport is read from the number of attackers in a play (five or ten), so saved plays and share links needed no new format.
+
+Three rules are football's own:
+
+- **Offside.** Checked when a pass is played. The first metre past the line counts only partly, because tracking is not exact.
+- **Value.** A goal is worth 1, so a run scores `chance the ball is kept x chance the shot goes in`. The app shows it as goals in 100 tries.
+- **The keeper** is the eleventh defender and moves with the same model as the rest.
+
+The Python copy covers basketball only.

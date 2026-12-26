@@ -1,22 +1,36 @@
 "use client";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import type { Summary } from "@/engine/coach";
+import { gap, type Summary } from "@/engine/coach";
+import { gameOf, list } from "@/engine/game";
 import { drawnHolder, holderAt, READY, SETS, type Card, type Drawn } from "@/engine/plays";
 import * as S from "@/lib/store";
 import { sound, tap, whistle } from "@/lib/sound";
-import { arrows, last, LOOKS, mmss, Notice, pct, quarter, SharedLink } from "./panels";
+import { arrows, last, mmss, Notice, pct, quarter, SharedLink } from "./panels";
 import { Court, DrawnThumb, RealThumb, thinking } from "./print";
 
 const { useLab, clock } = S;
 const NAV: [S.Mode, string, string][] = [["replay", "Replay Lab", "Replay"], ["studio", "Studio", "Studio"], ["clash", "Clash", "Clash"], ["book", "My plays", "My plays"]];
 
 /** Drawings of the real plays, fetched once and only when a list needs them. */
-let thumbs: Record<string, string[]> | null = null;
+const thumbs: Partial<Record<S.Sport, Record<string, string[]>>> = {};
 function useThumbs() {
-  const [t, set] = useState(thumbs);
-  useEffect(() => { if (!thumbs) fetch("/thumbs.json").then((r) => r.json()).then((v) => { thumbs = v; set(v); }).catch(() => { /* the lists still work without pictures */ }); }, []);
-  return t;
+  const sport = useLab((s) => s.sport), [, seen] = useState(0);
+  useEffect(() => { if (!thumbs[sport]) fetch(sport === "football" ? "/football/thumbs.json" : "/thumbs.json").then((r) => r.json()).then((v) => { thumbs[sport] = v; seen((n) => n + 1); }).catch(() => { /* the lists still work without pictures */ }); }, [sport]);
+  return thumbs[sport];
+}
+const useFoot = () => useLab((s) => s.sport) === "football";
+/** When it happened: a quarter and the clock left, or a football minute. */
+const when = (c: Card, foot: boolean) => (foot ? `${c.quarter === 1 ? "1st" : "2nd"} half, minute ${Math.floor(c.clock / 60) + 1}` : `${quarter(c.quarter)}, ${mmss(c.clock)}`);
+/** What a play is worth. A goal chance is small, so football counts goals in 100 tries. */
+const worth = (n: number, foot: boolean) => (foot ? (n * 100).toFixed(1) : n.toFixed(2));
+
+function Sports() {
+  const sport = useLab((s) => s.sport);
+  return <div className="sports" role="group" aria-label="Sport">{(["basketball", "football"] as const).map((x) => <button key={x} aria-pressed={x === sport} onClick={() => { void S.switchTo(x); tap(); }}>{x === "football" ? "Football" : "Basketball"}</button>)}</div>;
+}
+/** Both sources ask for this wherever their data, or work made from it, is shown. */
+function Credit({ show = false }: { show?: boolean }) {
+  return useFoot() || show ? <p className="credit"><span>Tracking data by <a href="https://skillcorner.com">SkillCorner</a>. Shot chances from</span><a href="https://statsbomb.com"><img src="/statsbomb.png" alt="StatsBomb" /></a><span>data.</span></p> : null;
 }
 
 export default function Programme() {
@@ -39,20 +53,20 @@ export default function Programme() {
 
 function More() {
   const [on, setOn] = useState(sound.on);
-  return <div className="more"><button aria-pressed={on} onClick={() => { sound.on = !on; setOn(!on); tap(); }}>{on ? "Sound on" : "Sound off"}</button>
-    {LOOKS.slice(1).map(([href, n]) => <Link key={href} href={href}>{n}</Link>)}</div>;
+  return <div className="more"><Sports /><button aria-pressed={on} onClick={() => { sound.on = !on; setOn(!on); tap(); }}>{on ? "Sound on" : "Sound off"}</button></div>;
 }
 
 function Cover() {
-  const real = useLab((s) => s.real);
+  const real = useLab((s) => s.real), foot = useFoot();
   return (
     <div className="side">
       <header><h1>Every play has another ending</h1></header>
       <div className="body">
-        <p className="lead">Freeze a real NBA play, print your own version over it, and see what the defence does.</p>
+        <p className="lead">Freeze a real {foot ? "A-League attack" : "NBA play"}, print your own version over it, and see what the defence does.</p><Sports />
         <Notice />
         <button className="solid big" disabled={!real} onClick={() => { S.go("replay"); clock.t = Math.max(0.5, (real!.play.release - 25) / 10); S.freeze(); }}>Freeze this play</button>
-        {real && <p className="now">{score(real.play)}.<br />{date(real.play.date)}, {quarter(real.play.quarter)}.</p>}
+        {real && <p className="now">{score(real.play)}.<br />{date(real.play.date)}, {foot ? when(real.play, true) : quarter(real.play.quarter)}.</p>}
+        <Credit />
       </div>
     </div>);
 }
@@ -128,8 +142,8 @@ function Option({ name, on, pick, title, note }: { name: string; on: boolean; pi
 }
 /** Points per try, drawn to one scale so the two bars can be compared by eye. */
 function Bars({ a, b }: { a: number; b: number }) {
-  const top = Math.max(1.6, a, b);
-  return <div className="bars">{([["Real play", a, "real"], ["Your play", b, "mine"]] as const).map(([n, v, c]) => <div key={n} className={c}><b style={{ width: `${Math.max(22, (v / top) * 82)}%` }}>{v.toFixed(2)}</b><span>{n}</span></div>)}<small>Points per try, on average</small></div>;
+  const foot = useFoot(), top = Math.max(foot ? 0.2 : 1.6, a, b);
+  return <div className="bars">{([["Real play", a, "real"], ["Your play", b, "mine"]] as const).map(([n, v, c]) => <div key={n} className={c}><b style={{ width: `${Math.max(22, (v / top) * 82)}%` }}>{worth(v, foot)}</b><span>{n}</span></div>)}<small>{foot ? "Goals in 100 tries, on average" : "Points per try, on average"}</small></div>;
 }
 /** One mark per try, from the same chances as the points, so the marks and the headline always agree. */
 function Dots({ s, wide }: { s: Summary; wide?: boolean }) {
@@ -146,19 +160,20 @@ function Five({ names, holder }: { names: string[]; holder: number }) {
 /* ---------- Replay Lab ---------- */
 
 function Library({ onWatch, onList }: { onWatch: () => void; onList: () => void }) {
-  const { cards, real } = useLab(), t = useThumbs(), list = useFiltered();
+  const { cards, real } = useLab(), foot = useFoot(), t = useThumbs(), plays = useFiltered();
   return (
     <div className="side">
-      <header><h1><span className="inlist">{cards.length || 160} real plays</span><span className="inwatch">{real?.play.title}</span></h1></header>
+      <header><h1><span className="inlist">{cards.length || (foot ? 43 : 160)} real {foot ? "attacks" : "plays"}</span><span className="inwatch">{real?.play.title}</span></h1></header>
       <div className="body fill">
         <Notice />
-        <div className="inlist fill"><Filters />
-          {list.length ? <ul className="rows">{list.map((c) => <li key={c.id}><button aria-pressed={c.id === real?.play.id} onClick={() => { S.open(c.id); tap(); }}>
-            <RealThumb paths={t?.[c.id]} shooter={c.shooter} /><span><b>{c.title}</b><small>{c.off} v {c.def}, {c.score.replace(" - ", "–")}. {quarter(c.quarter)}, {mmss(c.clock)}</small></span><em>{c.result === "made" ? "Went in" : "Missed"}</em></button></li>)}</ul> : <NoMatch />}</div>
+        <div className="inlist fill"><div className="onlysmall"><Sports /></div><Filters />
+          {plays.length ? <ul className="rows">{plays.map((c) => <li key={c.id}><button aria-pressed={c.id === real?.play.id} onClick={() => { S.open(c.id); tap(); }}>
+            <RealThumb paths={t?.[c.id]} shooter={c.shooter} /><span><b>{c.title}</b><small>{c.off} v {c.def}, {c.score.replace(" - ", "–")}. {when(c, foot)}</small></span><em>{c.result === "made" ? "Went in" : "Missed"}</em></button></li>)}</ul> : <NoMatch />}</div>
         {real && <p className="inwatch">{score(real.play)}. The shot {real.play.result === "made" ? "went in" : "missed"}. Freeze it where you would have done something different.</p>}
         <div className="row onlywide"><button className="solid" disabled={!real} onClick={() => { S.freeze(); tap(); }}>Freeze it here</button><button className="outline" disabled={!real} onClick={() => { S.saveReal(); if (!useLab.getState().error) S.go("book"); tap(); }}>Copy to My plays</button></div>
         <button className="solid inlist onlysmall" disabled={!real} onClick={() => { clock.t = 0; S.play(true); onWatch(); }}>Watch this play</button>
         <div className="row inwatch onlysmall"><button className="solid" onClick={() => { S.freeze(); tap(); }}>Freeze it here</button><button className="outline" onClick={onList}>Other plays</button></div>
+        <Credit />
       </div>
     </div>);
 }
@@ -166,20 +181,21 @@ function Library({ onWatch, onList }: { onWatch: () => void; onList: () => void 
 function RewriteIt() {
   const { real, rewrite, busy } = useLab();
   if (!real || !rewrite) return null;
-  const p = real.play, name = (k: number) => last(p.players[k][0]), h = holderAt(p, rewrite.from), moved = Object.keys(rewrite.trails).map(Number), pass = rewrite.ball?.type === "pass" ? rewrite.ball.to : null;
-  const mates = [0, 1, 2, 3, 4].filter((k) => k !== h), to = pass ?? moved.findLast((k) => k !== h) ?? mates[0];
+  const p = real.play, name = (k: number) => last(p.players[k][0]), h = holderAt(p, rewrite.from), moved = Object.keys(rewrite.trails).map(Number), chain = rewrite.ball?.type === "pass" ? rewrite.ball.to : null;
+  const has = chain?.at(-1) ?? h, mates = list(p.players.length > 10 ? 10 : 5).filter((k) => k !== has), first = moved.findLast((k) => k !== h) ?? mates[0];
   return (
     <div className="side">
       <header><h1>Drag a player, print a new run</h1></header>
       <div className="body">
         <p>{moved.length ? `You moved ${moved.map(name).join(moved.length > 2 ? ", " : " and ")}. Everyone else keeps doing what they really did.` : `Frozen ${((p.release - rewrite.from) / 10).toFixed(1)} seconds before the shot. Drag anyone in orange who has a number.`}</p>
         <Notice />
-        <Five names={p.players.slice(0, 5).map((x) => last(x[0]))} holder={h} />
+        <Five names={p.players.slice(0, mates.length + 1).map((x) => last(x[0]))} holder={h} />
         <fieldset><legend>What does {name(h)} do with the ball?</legend>
           <Option name="ball" on={!rewrite.ball} pick={() => S.setBall(undefined)} title="What really happened" note="The same passes and the same shot" />
           <Option name="ball" on={rewrite.ball?.type === "shoot"} pick={() => S.setBall({ type: "shoot" })} title="Shoot it now" note={moved.includes(h) ? "At the end of the new run" : "From where he stands"} />
-          <Option name="ball" on={pass !== null} pick={() => S.setBall({ type: "pass", to })} title={`Pass to ${name(to)}`} note="Tap a teammate on the court to change it" />
-          {pass !== null && <div className="mates" role="group" aria-label="Pass to">{mates.map((k) => <button type="button" key={k} aria-pressed={k === pass} onClick={() => S.setBall({ type: "pass", to: k })}>{name(k)}</button>)}</div>}
+          <Option name="ball" on={!!chain} pick={() => chain || S.passTo(first)} title={`Pass to ${(chain ?? [first]).map(name).join(", then ")}`} note={chain ? `${name(has)} takes the shot` : "Or tap teammates in the drawing, in order"} />
+          {chain && <><p className="fine" id="next">Pass it again, to</p><div className="mates" role="group" aria-labelledby="next">{mates.map((k) => <button type="button" key={k} onClick={() => S.passTo(k)}>{name(k)}</button>)}</div>
+            <button type="button" className="text" onClick={S.dropPass}>Take back the last pass</button></>}
         </fieldset>
         <div className="row"><button className="solid" disabled={!!busy || (!moved.length && !rewrite.ball)} onClick={() => { whistle(); S.resim(); }}>See what happens</button>
           <button className="outline" disabled={!moved.length && !rewrite.ball} onClick={() => useLab.setState({ rewrite: { from: rewrite.from, trails: {} } })}>Start over</button><button className="outline" onClick={S.unfreeze}>Cancel</button></div>
@@ -190,18 +206,19 @@ function RewriteIt() {
 }
 
 function Result() {
-  const pair = useLab((s) => s.pair);
+  const pair = useLab((s) => s.pair), foot = useFoot();
   if (!pair) return null;
   const { real: a, mine: b, say } = pair, d = b.expected - a.expected;
   return (
     <div className="side">
-      <header><h1>{Math.abs(d) < 0.04 ? "Yours is worth about the same" : `Yours is worth ${Math.abs(d).toFixed(2)} ${d > 0 ? "more" : "less"} a try`}</h1></header>
+      <header><h1>{foot ? (gap(d) ? `Yours scores ${gap(d)} ${d > 0 ? "more" : "fewer"} in 100 tries` : "Yours is worth about the same") : Math.abs(d) < 0.04 ? "Yours is worth about the same" : `Yours is worth ${Math.abs(d).toFixed(2)} ${d > 0 ? "more" : "less"} a try`}</h1></header>
       <div className="body">
         <Bars a={a.expected} b={b.expected} />
         <p className="say">{say.slice(1).join(" ")}</p>
         <div className="row"><button className="solid" onClick={S.freeze}>Try another change</button><button className="outline" onClick={S.unfreeze}>Back to the real play</button></div>
         <Key both />
         <p className="fine">Both versions face the same learned defence, so the gap comes from your change.</p>
+        <Credit />
       </div>
     </div>);
 }
@@ -209,18 +226,18 @@ function Result() {
 /* ---------- Studio ---------- */
 
 function Draw() {
-  const { drawn: d, tool, style, busy } = useLab(), learned = style === "real";
+  const { drawn: d, tool, style, busy, sport } = useLab();
   return (
     <div className="side">
       <header><h1>{d.name || "Draw a play"}</h1></header>
       <div className="body">
-        <p>{tool === "pass" ? "Drag from the player with the ball to a teammate." : "Drag anyone to give them a run. Move along the timeline to draw what happens next."}</p>
+        <p>{tool === "pass" ? "Drag from the player with the ball to a teammate. The timeline moves on to the catch, so you can pass again straight away." : "Drag anyone to give them a run. Move along the timeline to draw what happens next."}</p>
         <Notice />
-        <Five names={["Player 1", "Player 2", "Player 3", "Player 4", "Player 5"]} holder={drawnHolder(d, clock.t)} />
+        <Five names={d.start.map((_, k) => `Player ${k + 1}`)} holder={drawnHolder(d, clock.t)} />
         <div className="tools" role="group" aria-label="Drawing tool"><button aria-pressed={tool === "run"} onClick={() => useLab.setState({ tool: "run" })}>Run</button><button aria-pressed={tool === "pass"} onClick={() => useLab.setState({ tool: "pass" })}>Pass</button><button disabled={!d.moves.length && !d.passes.length} onClick={S.undo}>Undo</button></div>
-        <fieldset className="grid2"><legend>Who defends it?</legend>{S.STYLES.map((s) => <Option key={s.id} name="style" on={style === s.id} pick={() => S.setStyle(s.id)} title={s.name} />)}</fieldset>
-        <p className="fine">{learned ? "Real NBA learned to defend from 509 real games." : S.STYLES.find((s) => s.id === style)!.what + "."}</p>
-        <div className="two"><Pick label="Start again from" value="" on={(v) => v && S.newPlay(v)}><option value="">Choose a shape</option>{Object.keys(SETS).map((n) => <option key={n}>{n}</option>)}</Pick>
+        <fieldset className="grid2"><legend>Who defends it?</legend>{S.STYLES[sport].map((s) => <Option key={s.id} name="style" on={style === s.id} pick={() => S.setStyle(s.id)} title={s.name} />)}</fieldset>
+        <p className="fine">{S.STYLES[sport].find((s) => s.id === style)!.what}</p>
+        <div className="two"><Pick label="Start again from" value="" on={(v) => v && S.newPlay(v)}><option value="">Choose a shape</option>{Object.keys(SETS[sport]).map((n) => <option key={n}>{n}</option>)}</Pick>
           <label className="pick">Shot at, seconds<input type="number" min={0.6} max={14} step={0.2} value={d.shotAt} onChange={(e) => { const v = +e.target.value; if (v >= 0.6 && v <= 14) S.edit({ shotAt: v }); }} /></label></div>
         <button className="solid" disabled={!!busy} onClick={() => { whistle(); S.test(); }}>Run it 60 times</button>
         <Save />
@@ -241,22 +258,23 @@ function Save({ solid, children }: { solid?: boolean; children?: React.ReactNode
 }
 
 function Tested() {
-  const { sum, tweaks, busy } = useLab();
+  const { sum, tweaks, busy, drawn, style } = useLab(), foot = useFoot();
   if (!sum) return null;
   const redraw = () => { useLab.setState({ runs: null, sum: null, tweaks: null, busy: "" }); clock.t = 0; S.play(false); };
   return (
     <div className="side">
-      <header><h1>{sum.points.toFixed(2)} points a try</h1></header>
+      <header><h1>{worth(sum.points, foot)} {foot ? "goals in 100 tries" : "points a try"}</h1></header>
       <div className="body">
-        <p>An average NBA half-court shot is worth about {S.AVERAGE.toFixed(2)}.</p>
+        <p>{foot ? "A shot in open play goes in about 9 times in 100." : `An average NBA half-court shot is worth about ${S.AVERAGE.toFixed(2)}.`}</p>
         <Dots s={sum} wide />
-        <p className="say">{S.sayDrawn(sum).slice(1).join(" ")}</p>
+        <p className="say">{S.sayDrawn(sum, foot, drawn.passes.length > 0).slice(1).join(" ")}</p>
         <Notice />
-        {tweaks?.length ? <section className="tips"><h2>Small changes that help</h2>{tweaks.map((t) => <button key={t.say} disabled={!!busy} onClick={() => S.applyTweak(t)}>{t.say}<b>+{t.gain.toFixed(2)}</b></button>)}</section>
+        {tweaks?.length ? <section className="tips"><h2>Small changes that help</h2>{tweaks.map((t) => <button key={t.say} disabled={!!busy} onClick={() => S.applyTweak(t)}>{t.say}<b>+{worth(t.gain, foot)}</b></button>)}</section>
           : tweaks ? <p>None of the small changes it tried made this better. Change the shape of the play instead.</p>
             : <button className="outline" disabled={!!busy} onClick={S.coach}>{busy ? "Trying small changes" : "Suggest changes"}</button>}
         <Save solid key={sum.points}><button className="outline" onClick={redraw}>Keep drawing</button></Save>
-        <p className="fine">Dots on the court show where defenders went over all {sum.runs} tries. Bigger means more often.</p>
+        <p className="fine">Dots on the {foot ? "pitch" : "court"} show where defenders went over all {sum.runs} tries. Bigger means more often.{style === "real" && " This defence is softer than a real one, so compare your own plays with each other."}</p>
+        <Credit />
       </div>
       <Wait />
     </div>);
@@ -265,14 +283,14 @@ function Tested() {
 /* ---------- Clash ---------- */
 
 function ClashPick() {
-  const { clashPlay, moment, busy, book, cards } = useLab(), t = useThumbs(), [all, setAll] = useState(false), found = useFiltered();
-  const first = cards.filter((c) => c.id !== moment?.play.id).slice(0, 4), list = all ? found : moment ? [moment.play as Card, ...first] : first;
+  const { clashPlay, moment, busy, book, cards } = useLab(), foot = useFoot(), t = useThumbs(), [all, setAll] = useState(false), found = useFiltered();
+  const first = cards.filter((c) => c.id !== moment?.play.id).slice(0, 4), shown = all ? found : moment ? [moment.play as Card, ...first] : first;
   return (
     <>
-      <section className="yours"><h1>Your play</h1><ul className="picks">{[...READY, ...book].map((b) => <li key={b.id}><button aria-pressed={clashPlay?.id === b.id} onClick={() => { S.pickPlay(b); tap(); }}><DrawnThumb d={b} /><b>{b.name}</b></button></li>)}</ul>
+      <section className="yours"><h1>Your play</h1><ul className="picks">{[...READY, ...book].filter((b) => (b.start.length > 5) === foot).map((b) => <li key={b.id}><button aria-pressed={clashPlay?.id === b.id} onClick={() => { S.pickPlay(b); tap(); }}><DrawnThumb d={b} /><b>{b.name}</b></button></li>)}</ul>
         <button className="ghost" onClick={() => S.go("studio")}>Draw a new play</button></section>
-      <section className="theirs"><h1>Their moment</h1>{all && <Filters />}<ul className="picks">{list.map((c) => <li key={c.id}><button aria-pressed={c.id === moment?.play.id} onClick={() => { S.pickMoment(c.id); tap(); }}><RealThumb paths={t?.[c.id]} shooter={c.shooter} /><span><b>{c.title}</b><small>{c.off} v {c.def}<br />{quarter(c.quarter)}, {mmss(c.clock)}</small></span></button></li>)}</ul>
-        {all && !list.length && <NoMatch />}
+      <section className="theirs"><h1>Their moment</h1>{all && <Filters />}<ul className="picks">{shown.map((c) => <li key={c.id}><button aria-pressed={c.id === moment?.play.id} onClick={() => { S.pickMoment(c.id); tap(); }}><RealThumb paths={t?.[c.id]} shooter={c.shooter} /><span><b>{c.title}</b><small>{c.off} v {c.def}<br />{when(c, foot)}</small></span></button></li>)}</ul>
+        {all && !shown.length && <NoMatch />}
         <button className="ghost" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `See all ${cards.length} plays`}</button></section>
       <div className="go"><Notice /><button className="solid big" disabled={!clashPlay || !moment || !!busy} onClick={() => { whistle(); S.runClash(); }}>{clashPlay ? "Play it 100 times" : "Pick your play first"}</button>
         <p>Your play starts from exactly where they stood.</p><Wait /></div>
@@ -280,7 +298,7 @@ function ClashPick() {
 }
 
 function Clashed() {
-  const { clash, moment, clashPlay, from } = useLab();
+  const { clash, moment, clashPlay, from } = useLab(), foot = useFoot();
   if (!clash || !moment || !clashPlay) return null;
   const { sum, base } = clash, p = moment.play, w = S.swing(moment, from, sum.points), r = S.swing(moment, from, base.points);
   return (
@@ -288,9 +306,9 @@ function Clashed() {
       <header><h1>{Math.round(sum.scored * sum.runs)} in {sum.runs} go in</h1></header>
       <div className="tally"><Dots s={sum} /></div>
       <div className="stats"><Bars a={base.points} b={sum.points} />
-        <p>{S.NAMES[p.off]}&apos;s chance of winning goes from {pct(w.before)} to {pct(w.after)} with your play, and to {pct(r.after)} with theirs.</p></div>
+        <p>{foot ? `Your play keeps the ball up to the shot in ${pct(1 - sum.lost)} of tries. Theirs does in ${pct(1 - base.lost)}.` : `${S.NAMES[p.off]}'s chance of winning goes from ${pct(w.before)} to ${pct(w.after)} with your play, and to ${pct(r.after)} with theirs.`}</p><Credit /></div>
       <div className="body">
-        <p className="fine">{clashPlay.name}, dropped onto {p.title}. Orange dots show where defenders went over all {sum.runs} tries.</p>
+        <p className="fine">{clashPlay.name}, dropped onto {p.title}. Dots show where defenders went in {sum.runs} tries.</p>
         <div className="row"><button className="solid" onClick={() => useLab.setState({ clash: null })}>Try another moment</button><button className="outline" onClick={() => S.share(clashPlay)}>Share</button></div><SharedLink />
         <p className="fine">The defence here is softer than a real one, so compare your own plays with each other.</p>
       </div>
@@ -303,13 +321,14 @@ const INKS = ["blue", "paper", "dark", "orange"];
 function MyPlays() {
   const book = useLab((s) => s.book), [on, setOn] = useState(""), chosen = book.find((b) => b.id === on)?.id ?? book[0]?.id;
   const act = (d: Drawn) => <div className="acts">
-    <button className="solid" onClick={() => { S.go("studio"); S.edit({ ...d }); }}>Open in Studio</button><button className="outline" onClick={() => { S.go("clash"); S.pickPlay(d); }}>Clash it</button><button className="outline" onClick={() => S.share(d)}>Share</button>
+    <button className="solid" onClick={() => void S.take(d, "studio")}>Open in Studio</button><button className="outline" onClick={() => void S.take(d, "clash")}>Clash it</button><button className="outline" onClick={() => S.share(d)}>Share</button>
     <button className="outline wide" onClick={() => { if (confirm(`Delete "${d.name}" from My plays?`)) S.forget(d.id); }}>Delete</button><SharedLink /></div>;
   if (!book.length) return <div className="book empty"><header><h1>No plays saved yet</h1></header><p className="lead">Draw one in the Studio, or copy a real one from the Replay Lab.</p><Notice /><div className="row"><button className="solid" onClick={() => S.go("studio")}>Draw a play</button><button className="outline" onClick={() => S.go("replay")}>Open the Replay Lab</button></div></div>;
   return (
     <div className="book"><header><h1>My plays</h1></header><Notice />
-      <ul className="posters">{book.map((b, i) => { const pts = S.scoreOf(b); return <li key={b.id}><button className="poster" data-ink={INKS[(book.length - 1 - i) % 4]} aria-pressed={b.id === chosen} onClick={() => { setOn(b.id); useLab.setState({ link: "" }); }}><DrawnThumb d={b} /><b>{b.name}</b><small>{pts === undefined ? "Not tested yet" : `${pts.toFixed(2)} points a try`}</small></button>{b.id === chosen && act(b)}</li>; })}</ul>
-      <p className="fine">Tap a poster to choose it. Plays are saved in this browser only, so copy a share link to keep one somewhere safe.</p></div>);
+      <ul className="posters">{book.map((b, i) => { const pts = S.scoreOf(b); return <li key={b.id}><button className="poster" data-ink={INKS[(book.length - 1 - i) % 4]} aria-pressed={b.id === chosen} onClick={() => { setOn(b.id); useLab.setState({ link: "" }); }}><DrawnThumb d={b} /><b>{b.name}</b><small>{pts === undefined ? "Not tested yet" : gameOf(b.start.length).id === "football" ? `${worth(pts, true)} goals in 100 tries` : `${worth(pts, false)} points a try`}</small></button>{b.id === chosen && act(b)}</li>; })}</ul>
+      <div className="hint"><p className="fine">Tap a poster to choose it. Plays are saved in this browser only, so copy a share link to keep one somewhere safe.</p>
+      <Credit show={book.some((b) => b.start.length > 5)} /></div></div>);
 }
 
 function Broken() {

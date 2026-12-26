@@ -1,3 +1,4 @@
+import { gameOf } from "./game";
 import { recommend } from "./coach";
 import { loadModel } from "./model";
 import { simulate } from "./simulate";
@@ -8,14 +9,15 @@ export type Job = { id: number; base: string } & (
   | { kind: "simulate"; script: Script; opt: SimOptions }
   | { kind: "recommend"; play: Drawn; opt: SimOptions });
 
-let model: Promise<Predictor> | null = null;
+const models = new Map<string, Promise<Predictor>>();
 
 self.onmessage = async ({ data }: MessageEvent<Job>) => {
   try {
     let predictor: Predictor | undefined;
     if (data.opt.style === "real") {
-      model ??= loadModel(data.base);
-      predictor = await model.catch((e) => { model = null; throw e; }); // so the next try can load it again
+      const g = gameOf(data.kind === "simulate" ? data.script.paths.length : data.play.start.length);
+      if (!models.has(g.id)) models.set(g.id, loadModel(data.base, g));
+      predictor = await models.get(g.id)!.catch((e) => { models.delete(g.id); throw e; }); // so the next try can load it again
     }
     const t = performance.now();
     const value = data.kind === "simulate" ? await simulate(data.script, data.opt, predictor) : await recommend(data.play, data.opt, predictor);

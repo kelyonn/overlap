@@ -1,0 +1,32 @@
+# Testing
+
+```bash
+cd web && npm test
+```
+
+```bash
+cd web && npm run typecheck
+```
+
+```bash
+.venv/bin/python -m pytest server/tests
+```
+
+Run the web tests first: they write the cases that the Python engine must reproduce.
+
+| Test file | What it protects |
+|---|---|
+| `web/test/engine.test.ts` | Movement limits, passes, defence styles, repeatable seeds, share links, drawn plays |
+| `web/test/library.test.ts` | Every play in the library opens, can be re-run, and survives being saved |
+| `web/test/store.test.ts` | The ball holder is found correctly in every frame |
+| `web/test/parity.test.ts` + `server/tests/test_parity.py` | The browser and Python engines give the same runs, for every style, with and without randomness |
+| `server/tests/test_api.py` | All five endpoints, and that broken or hostile requests are refused |
+
+## Is the simulator any good?
+
+Unit tests cannot answer that, so `train/evaluate.py` does, on games the model never saw. It has two pass marks, and a model that misses either should not ship:
+
+1. **Points.** Untouched possessions are replayed against the learned defence. The shot model must rate the resulting shots within 0.06 points of how it rates the same shots with the real defenders in place.
+2. **Reaction.** When one attacker is moved, the nearest defender must respond, and clearly more than the farthest one.
+
+The results are in [models.md](models.md).

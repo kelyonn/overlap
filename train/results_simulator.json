@@ -1,0 +1,15 @@
+{
+ "possessions": 2500.0,
+ "real_points_per_shot": 0.916,
+ "standard_error": 0.023,
+ "shot_model_on_real_positions": 0.972,
+ "shot_model_on_simulated_defence": 0.972,
+ "shooter_space_real_ft": 4.18,
+ "shooter_space_simulated_ft": 4.45,
+ "chance_ball_lost": 0.073,
+ "expected_points_after_losses": 0.899,
+ "nearest_defender_moves_ft": 4.866,
+ "farthest_defender_moves_ft": 0.423,
+ "gate_points": true,
+ "gate_reacts": true
+}

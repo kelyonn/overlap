@@ -1,0 +1,6 @@
+{
+  "dt": 0.2, "history": 6, "hoop": [5.25, 25], "court": [47, 50],
+  "maxSpeed": 21, "maxAccel": 32, "passSpeed": 38, "minPassTime": 0.2,
+  "offenceNoise": 0.9, "offenceNoiseKeep": 0.92, "defenceNoise": 1.0,
+  "teams": ["ATL","BKN","BOS","CHA","CHI","CLE","DAL","DEN","DET","GSW","HOU","IND","LAC","LAL","MEM","MIA","MIL","MIN","NOP","NYK","OKC","ORL","PHI","PHX","POR","SAC","SAS","TOR","UTA","WAS"]
+}

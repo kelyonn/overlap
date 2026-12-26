@@ -1,0 +1,11 @@
+numpy
+matplotlib
+torch
+lightgbm
+onnx
+onnxruntime
+onnxscript
+httpx
+pytest
+fastapi
+uvicorn[standard]

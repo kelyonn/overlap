@@ -1,0 +1,14 @@
+data/raw/
+data/work/
+node_modules/
+.next/
+out/
+.venv/
+__pycache__/
+.env*
+.DS_Store
+web/public/ort/
+*.tsbuildinfo
+*.log
+.pytest_cache/
+web/next-env.d.ts

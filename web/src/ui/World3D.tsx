@@ -106,7 +106,7 @@ function World({ view }: { view: View }) {
     const tall = size.width / size.height < 0.9 ? 1.55 : 1, frozen = (mode === "replay" && !!rewrite && !pair) || (mode === "studio" && !s.fan) || (mode === "clash" && !s.fan);
     const side = size.width > 900 && mode !== "home" ? 8 : 0; // leave room for the panel
     let to: [number, number, number], at: [number, number, number];
-    if (mode === "home") { const a = S.still() ? 0 : performance.now() / 9000; const wide = size.width > 900; to = [Math.sin(a) * 5 + (wide ? -17 : 0), 23 * tall, 66 * tall]; at = [wide ? -16 : 0, wide ? 5 : -4, 6]; }
+    if (mode === "home") { const a = S.still() ? 0 : performance.now() / 9000; const wide = size.width > 900, shift = -16 * Math.max(1, 1.6 / (size.width / size.height)) ** 2; to = [Math.sin(a) * 5 + (wide ? shift - 1 : 0), 23 * tall, 66 * tall]; at = [wide ? shift : 0, wide ? 5 : -4, 6]; }
     else if (view === "eye" && s.solid) { const h = S.onBall(s.solid); to = [s.solid[h * 2 + 1] - 25, 6.6, s.solid[h * 2] + 3.4]; at = [0, 7, 3]; }
     else if (view === "top" || frozen) { to = [side, 71 * tall, 26]; at = [side, 0, 22.4]; }
     else { to = [side * 1.25, 34 * tall, 66 * tall]; at = [side * 1.25, 1, 17]; }

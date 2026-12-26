@@ -99,3 +99,12 @@ describe("plays", () => {
     t.forEach((x, i) => { expect(x.gain).toBeGreaterThan(0); if (i) expect(x.gain).toBeLessThanOrEqual(t[i - 1].gain); });
   });
 });
+
+it("shows bars that agree with the points above them", async () => {
+  for (const shotAt of [1, 2.8]) {
+    const s = summarise(await simulate(compile({ ...play, shotAt }), { style: "man", runs: 40, noise: 1 })), [three, two, miss, lost] = s.spread.map((x) => x.share);
+    expect(3 * three + 2 * two).toBeCloseTo(s.points, 6);
+    expect(three + two).toBeCloseTo(s.scored, 6);
+    expect(three + two + miss + lost).toBeCloseTo(1, 6);
+  }
+});

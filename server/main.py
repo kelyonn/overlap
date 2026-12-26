@@ -101,8 +101,9 @@ def plain(r):
 
 def totals(rs):
     n = len(rs)
-    return {"runs": n, "points": sum(r["expected"] for r in rs) / n, "scored": sum(r["keep"] * r["shot"] for r in rs) / n, "lost": 1 - sum(r["keep"] for r in rs) / n,
-            "outcomes": {k: sum(r["outcome"] == k for r in rs) / n for k in ("made", "missed", "turnover")}}
+    keep, scored = sum(r["keep"] for r in rs) / n, sum(r["keep"] * r["shot"] for r in rs) / n
+    return {"runs": n, "points": sum(r["expected"] for r in rs) / n, "scored": scored, "lost": 1 - keep,
+            "outcomes": {"made": scored, "missed": keep - scored, "turnover": 1 - keep}}
 
 
 @app.get("/plays")

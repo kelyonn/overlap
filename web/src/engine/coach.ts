@@ -1,4 +1,5 @@
 import C from "./constants.json";
+import { isThree } from "./odds";
 import { simulate } from "./simulate";
 import { drawnHolder, spot, type Drawn, type Loaded } from "./plays";
 import { compile } from "./plays";
@@ -12,12 +13,12 @@ export interface Summary {
 const mean = (r: Run[], f: (r: Run) => number) => r.reduce((s, x) => s + f(x), 0) / r.length;
 
 export function summarise(r: Run[]): Summary {
-  const share = (f: (x: Run) => boolean) => r.filter(f).length / r.length;
+  // the bars use the same chances as the points, so 3 x three + 2 x two always equals points
+  const keep = mean(r, (x) => x.keep), scored = mean(r, (x) => x.keep * x.shot), three = mean(r, (x) => (isThree(...x.shotAt) ? x.keep * x.shot : 0));
   const order = r.map((x, i) => [x.expected, i]).sort((a, b) => a[0] - b[0]);
-  return { runs: r.length, points: mean(r, (x) => x.expected), scored: mean(r, (x) => x.keep * x.shot), lost: 1 - mean(r, (x) => x.keep),
-    shot: mean(r, (x) => x.shot), open: mean(r, (x) => x.openness), keep: mean(r, (x) => x.keep), best: order.at(-1)![1], worst: order[0][1],
-    spread: [["Three", (x: Run) => x.points === 3], ["Two", (x: Run) => x.points === 2], ["Miss", (x: Run) => x.outcome === "missed"], ["Lost ball", (x: Run) => x.outcome === "turnover"]]
-      .map(([label, f]) => ({ label: label as string, share: share(f as (x: Run) => boolean) })) };
+  return { runs: r.length, points: mean(r, (x) => x.expected), scored, lost: 1 - keep,
+    shot: mean(r, (x) => x.shot), open: mean(r, (x) => x.openness), keep, best: order.at(-1)![1], worst: order[0][1],
+    spread: [{ label: "Three", share: three }, { label: "Two", share: scored - three }, { label: "Miss", share: keep - scored }, { label: "Lost ball", share: 1 - keep }] };
 }
 
 export interface Tweak { say: string; play: Drawn; gain: number }

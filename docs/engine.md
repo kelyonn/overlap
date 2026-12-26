@@ -29,7 +29,7 @@ The last three are written by hand because the data does not say which defence a
 
 `expected points = chance the ball is kept x chance the shot goes in x its value`
 
-Runs are scored on that number, not on whether a simulated coin flip went in. Averages settle much sooner this way: 60 runs give a steady answer. The coin flips are only used for the "went in / missed / lost ball" bars.
+Runs are scored on that number, not on whether a simulated coin flip went in. Averages settle much sooner this way: 60 runs give a steady answer. The result bars use the same chances, so three times the "Three" bar plus twice the "Two" bar is always the points shown. The coin flips only decide how a single replayed run ends.
 
 ## The three modes
 

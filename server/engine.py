@@ -10,6 +10,7 @@ C = json.load(open(ROOT / "web/src/engine/constants.json"))
 W = json.load(open(ROOT / "web/src/engine/odds.json"))
 H, DT, HOOP = C["history"], C["dt"], C["hoop"]
 M32 = 0xFFFFFFFF
+RULE_GAIN = .55
 rnd = lambda x: math.floor(x + 0.5)   # Math.round, not banker's rounding
 sigmoid = lambda z: 1 / (1 + math.exp(-z))
 hyp = math.hypot
@@ -114,7 +115,7 @@ def look(now, before, a):
     return shot_chance(x, y, g[0], g[1], speed), g[0]
 
 
-def simulate(script, style="real", team=30, runs=1, noise=0.0, seed=1, predict=None):
+def simulate(script, style="real", team=30, runs=1, noise=0.0, seed=1, predict=None, strength=0.0):
     """predict(history [B,6,11,2] float32, team) -> [B,5,4]"""
     if style == "real" and predict is None:
         raise ValueError("The real defence needs the trained model loaded")
@@ -157,16 +158,21 @@ def simulate(script, style="real", team=30, runs=1, noise=0.0, seed=1, predict=N
         out = predict(hist, team).astype(float) if style == "real" else None
         for b, q in enumerate(R):
             now, nxt, r = pos[b, s].astype(float), pos[b, s + 1], q["r"]
-            aim = None if out is not None else targets(style, now, match)
+            pull = strength if out is not None else 0   # the learned defence, pulled towards man to man
+            aim = targets("man" if out is not None else style, now, match) if out is None or pull else None
+            marker = match.index(q["flight"][1] if q["flight"] else q["holder"]) if pull else -1   # only the shooter's man is pulled
             for d in range(5):
                 x, y = now[5 + d]
                 if out is not None:
                     wx, wy, sx, sy = out[b, d]
+                    if d == marker:
+                        wx += pull * ((aim[d][0] - x) * RULE_GAIN - wx)
+                        wy += pull * ((aim[d][1] - y) * RULE_GAIN - wy)
                     if noise:
                         wx += math.exp(sx) * r.normal() * noise * C["defenceNoise"]
                         wy += math.exp(sy) * r.normal() * noise * C["defenceNoise"]
                 else:
-                    wx, wy = (aim[d][0] - x) * .55, (aim[d][1] - y) * .55
+                    wx, wy = (aim[d][0] - x) * RULE_GAIN, (aim[d][1] - y) * RULE_GAIN
                     if noise:
                         wx += r.normal() * .35 * noise
                         wy += r.normal() * .35 * noise

@@ -1,0 +1,243 @@
+{
+ "strength": {
+  "basketball": {
+   "easy": 0,
+   "normal": 0.06,
+   "hard": 0.4
+  },
+  "football": {
+   "easy": 0,
+   "normal": 0.013,
+   "hard": 0.4
+  }
+ },
+ "football_test": {
+  "easy": {
+   "attacks": 43,
+   "windows": 6569,
+   "chanceReal": 0.071,
+   "chanceSim": 0.0898,
+   "spaceReal": 2.7312,
+   "spaceSim": 3.7724,
+   "wChanceReal": 0.0197,
+   "wChanceSim": 0.0236,
+   "err3s": 2.036,
+   "near": 1.4215,
+   "far": 0.1289
+  },
+  "normal": {
+   "attacks": 43,
+   "windows": 6569,
+   "chanceReal": 0.071,
+   "chanceSim": 0.0847,
+   "spaceReal": 2.7312,
+   "spaceSim": 3.45,
+   "wChanceReal": 0.0197,
+   "wChanceSim": 0.0198,
+   "err3s": 2.2735,
+   "near": 1.4808,
+   "far": 0.1154
+  },
+  "hard": {
+   "attacks": 43,
+   "windows": 6569,
+   "chanceReal": 0.071,
+   "chanceSim": 0.066,
+   "spaceReal": 2.7312,
+   "spaceSim": 2.1777,
+   "wChanceReal": 0.0197,
+   "wChanceSim": 0.0167,
+   "err3s": 2.686,
+   "near": 1.5407,
+   "far": 0.1239
+  }
+ },
+ "clash": [
+  {
+   "sport": "basketball",
+   "strength": 0,
+   "real": {
+    "points": 0.9311,
+    "space": 6.481
+   },
+   "ready": [
+    {
+     "name": "Drive and kick",
+     "points": 1.0526,
+     "space": 10.1262,
+     "lost": 0.1046,
+     "beatsReal": 0.7937
+    },
+    {
+     "name": "Give and go",
+     "points": 1.3011,
+     "space": 4.6659,
+     "lost": 0.137,
+     "beatsReal": 0.9938
+    },
+    {
+     "name": "Horns flare",
+     "points": 0.9766,
+     "space": 12.2201,
+     "lost": 0.0869,
+     "beatsReal": 0.6563
+    }
+   ]
+  },
+  {
+   "sport": "basketball",
+   "strength": 0.06,
+   "real": {
+    "points": 0.8584,
+    "space": 4.6482
+   },
+   "ready": [
+    {
+     "name": "Drive and kick",
+     "points": 1.019,
+     "space": 8.9078,
+     "lost": 0.1035,
+     "beatsReal": 0.85
+    },
+    {
+     "name": "Give and go",
+     "points": 1.2805,
+     "space": 4.6186,
+     "lost": 0.1479,
+     "beatsReal": 0.9875
+    },
+    {
+     "name": "Horns flare",
+     "points": 0.9679,
+     "space": 11.2071,
+     "lost": 0.0886,
+     "beatsReal": 0.8187
+    }
+   ]
+  },
+  {
+   "sport": "basketball",
+   "strength": 0.4,
+   "real": {
+    "points": 0.7938,
+    "space": 3.0984
+   },
+   "ready": [
+    {
+     "name": "Drive and kick",
+     "points": 0.9054,
+     "space": 5.8763,
+     "lost": 0.1028,
+     "beatsReal": 0.825
+    },
+    {
+     "name": "Give and go",
+     "points": 1.1882,
+     "space": 3.4598,
+     "lost": 0.1225,
+     "beatsReal": 0.9875
+    },
+    {
+     "name": "Horns flare",
+     "points": 0.9086,
+     "space": 7.2971,
+     "lost": 0.0656,
+     "beatsReal": 0.8438
+    }
+   ]
+  },
+  {
+   "sport": "football",
+   "strength": 0,
+   "real": {
+    "points": 0.0587,
+    "space": 3.8966
+   },
+   "ready": [
+    {
+     "name": "Overlap and cut back",
+     "points": 0.0434,
+     "space": 3.6546,
+     "lost": 0.6778,
+     "beatsReal": 0.5349
+    },
+    {
+     "name": "One-two through the middle",
+     "points": 0.0919,
+     "space": 3.5449,
+     "lost": 0.4738,
+     "beatsReal": 0.8837
+    },
+    {
+     "name": "Switch and shoot",
+     "points": 0.0317,
+     "space": 2.9541,
+     "lost": 0.5612,
+     "beatsReal": 0.3023
+    }
+   ]
+  },
+  {
+   "sport": "football",
+   "strength": 0.013,
+   "real": {
+    "points": 0.0519,
+    "space": 3.4884
+   },
+   "ready": [
+    {
+     "name": "Overlap and cut back",
+     "points": 0.0438,
+     "space": 3.4637,
+     "lost": 0.6691,
+     "beatsReal": 0.6047
+    },
+    {
+     "name": "One-two through the middle",
+     "points": 0.0865,
+     "space": 3.621,
+     "lost": 0.5126,
+     "beatsReal": 0.8605
+    },
+    {
+     "name": "Switch and shoot",
+     "points": 0.0225,
+     "space": 1.8085,
+     "lost": 0.5832,
+     "beatsReal": 0.186
+    }
+   ]
+  },
+  {
+   "sport": "football",
+   "strength": 0.4,
+   "real": {
+    "points": 0.0364,
+    "space": 2.3962
+   },
+   "ready": [
+    {
+     "name": "Overlap and cut back",
+     "points": 0.0387,
+     "space": 3.3023,
+     "lost": 0.7068,
+     "beatsReal": 0.6744
+    },
+    {
+     "name": "One-two through the middle",
+     "points": 0.0518,
+     "space": 2.4244,
+     "lost": 0.6398,
+     "beatsReal": 0.8605
+    },
+    {
+     "name": "Switch and shoot",
+     "points": 0.0188,
+     "space": 2.0064,
+     "lost": 0.65,
+     "beatsReal": 0.3256
+    }
+   ]
+  }
+ ]
+}

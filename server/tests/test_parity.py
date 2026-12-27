@@ -14,9 +14,9 @@ def fake(h, team):
     return out
 
 
-@pytest.mark.parametrize("case", DATA["cases"], ids=lambda c: f'{c["style"]}-{c["noise"]}')
+@pytest.mark.parametrize("case", DATA["cases"], ids=lambda c: f'{c["style"]}-{c["noise"]}-{c["strength"]}')
 def test_same_as_browser(case):
-    mine = simulate(DATA["script"], case["style"], 30, 3, case["noise"], 42, fake)
+    mine = simulate(DATA["script"], case["style"], 30, 3, case["noise"], 42, fake, case["strength"])
     for a, b in zip(mine, case["runs"]):
         assert np.abs(a["frames"].reshape(-1) - np.array(b["frames"])).max() < 2e-3
         assert a["outcome"] == b["outcome"] and a["lostAt"] == b["lostAt"] and a["value"] == b["value"]

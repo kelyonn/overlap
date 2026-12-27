@@ -4,9 +4,11 @@ from collections import Counter
 import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "train"))
 from data import ROOT
-from football_odds import SC, TEST
+from football_odds import SC, TEST, VAL
 
-OUT = ROOT / "web/public/football"
+# "val" or "test" writes that split's attacks and movement windows to data/work instead, for web/test/levels.test.ts
+CHECK = sys.argv[1] if len(sys.argv) > 1 else ""
+MATCHES, OUT = (VAL if CHECK == "val" else TEST), (ROOT / f"data/work/football_{CHECK}" if CHECK else ROOT / "web/public/football")
 
 
 def tags(p, f):
@@ -35,7 +37,7 @@ def tags(p, f):
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     index, thumbs, sizes, names, seen, dropped = [], {}, [], {}, Counter(), 0
-    for m in sorted(TEST):
+    for m in sorted(MATCHES):
         z = np.load(SC / f"{m}.npz"); meta = json.loads(str(z["meta"]))
         names |= meta["names"]
         for i, p in enumerate(meta["plays"]):
@@ -62,5 +64,9 @@ if __name__ == "__main__":
             f.unlink()
     (OUT / "index.json").write_text(json.dumps(sorted(index, key=lambda c: (c["date"], c["id"])), separators=(",", ":")))
     (OUT / "thumbs.json").write_text(json.dumps(thumbs, separators=(",", ":")))
+    if CHECK:   # the three-second movement windows are a much larger sample than the attacks
+        z = [np.load(SC / f"{m}.npz") for m in sorted(MATCHES)]
+        json.dump([{"f": w.astype(float).round(2).reshape(len(w), -1).tolist(), "seen": s.astype(int).tolist()}
+                   for a in z for w, s in zip(a["windows"], a["seen"])], open(OUT / "windows.json", "w"))
     print(len(index), "plays,", dropped, "dropped,", sum(c["result"] == "made" for c in index), "goals", dict(seen), "mean KB", round(np.mean(sizes) / 1e3, 1))
     print(names)

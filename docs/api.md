@@ -36,3 +36,5 @@ Interactive docs are then at `http://localhost:8000/docs`. Set `ORIGINS` (comma 
 Requests are checked strictly: unknown fields, positions off the court, uneven paths, or anything other than one shot give a `422` with the reason. Socket messages over 200 KB are refused, and so are browser connections from sites not in `ORIGINS`.
 
 There is no rate limit. Add one in front before putting it on the public internet, because each request costs CPU time.
+
+The API runs the learned defence without [difficulty levels](engine.md), which is the site's Easy.

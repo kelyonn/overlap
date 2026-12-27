@@ -19,12 +19,14 @@ Overlap is a basketball and football lab that runs entirely in your browser. The
 Measured on games the model never saw:
 
 - After three seconds of running on its own, a simulated defender is on average **3.6 ft** from where the real one was. Assuming they keep their speed gives 12.5 ft.
-- Replaying 2,500 real possessions, the shot model rates the shots the simulated defence allows the same as the shots the real one allowed: **0.97 points** each.
+- Replaying 2,500 real possessions, the shot model rates the shots the real defenders allowed at **0.97 points** each, and those the simulated defence allows at **0.97** on Easy, **0.92** on Normal and **0.89** on Hard.
 - Move an attacker 12 ft and the nearest defender follows by about 5 ft, while the farthest barely moves.
 
-Football has far less data behind it. On five matches it never saw, a simulated defender is on average **1.9 m** from the real one after three seconds (4.8 m if everyone just keeps their speed), but it still allows about 2 more goals in 100 shots than the real defenders did.
+Football has far less data behind it. On five matches it never saw, a simulated defender is on average **1.9 m** from the real one after three seconds (4.8 m if everyone just keeps their speed), but on 43 real attacks, on Normal, it still allows about 1.4 more goals in 100 shots than the real defenders did.
 
-It also has clear limits. It is too soft on drawn plays, it does not know who the players are, and it ignores fouls and rebounds. Read [the limitations](docs/limitations.md) before trusting a number.
+The distances above are for Easy, the model as trained. Pick **Easy, Normal or Hard** in the Studio and Clash.
+
+It also has clear limits. It is soft on drawn plays at every level, it does not know who the players are, and it ignores fouls and rebounds. Read [the limitations](docs/limitations.md) before trusting a number.
 
 ## Run it
 

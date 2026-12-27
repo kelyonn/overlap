@@ -2,7 +2,8 @@ import { expect, it } from "vitest";
 import type { Loaded } from "@/engine/plays";
 import type { Run } from "@/engine/types";
 import { SETS } from "@/engine/plays";
-import { cancel, clock, down, move, newPlay, onBall, savePlay, scene, scoreOf, undo, up, useLab } from "@/lib/store";
+import { cancel, clock, down, move, newPlay, onBall, savePlay, scene, scoreOf, setLevel, setStyle, undo, up, useLab } from "@/lib/store";
+import { fromLink } from "@/engine/plays";
 
 it("finds the attacker with the ball in any frame, not just the first one", () => {
   const p = new Float32Array(22).fill(0);
@@ -26,9 +27,26 @@ it("keeps a tested play's score with that play, and drops it once the play chang
   useLab.setState({ sum: { points: 1.1 } as never });
   savePlay();
   const saved = useLab.getState().book[0];
-  expect(scoreOf(saved)).toBe(1.1);
+  expect(scoreOf(saved)).toEqual({ points: 1.1, level: "normal" });
   expect(JSON.parse(box["overlap.scores"])).toEqual(useLab.getState().scores);
   expect(scoreOf({ ...saved, shotAt: saved.shotAt + 1 })).toBeUndefined();
+});
+
+it("saves the level with a score from the learned defence only", () => {
+  const save = () => { useLab.setState({ sum: { points: 1.1 } as never }); savePlay(); return scoreOf(useLab.getState().book[0]); };
+  setLevel("hard"); expect(useLab.getState().sum).toBeNull(); // the old result belonged to another level
+  expect(save()).toEqual({ points: 1.1, level: "hard" });
+  setStyle("man"); expect(save()).toEqual({ points: 1.1 });
+  setStyle("real"); setLevel("normal");
+});
+
+it("opens a play saved before levels, and shows its score as Easy", () => {
+  // a share link and a bare score exactly as the app wrote them before difficulty levels
+  const link = "WyJPbGQgcGxheSIsW1szMSwyNV0sWzI0LDQzXSxbMjQsN10sWzcsNDddLFs3LDNdXSwwLFtbMCwwLFtbMzEsMjVdLFsyMiwzMF1dXV0sW1sxLDNdXSwyLjhd";
+  const old = fromLink(link)!;
+  expect(old).toMatchObject({ name: "Old play", shotAt: 2.8 });
+  useLab.setState({ scores: { [link]: 0.9 } });
+  expect(scoreOf(old)).toEqual({ points: 0.9, level: "easy" });
 });
 
 it("stops waiting when cancelled", () => { useLab.setState({ busy: "Asking the defence" }); cancel(); expect(useLab.getState().busy).toBe(""); });

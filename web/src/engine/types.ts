@@ -20,6 +20,8 @@ export interface SimOptions {
   /** 0 replays the single most likely future; 1 is a realistic spread. */
   noise?: number;
   seed?: number;
+  /** How hard the learned defence's man on the ball is pulled towards man to man, 0 to 1. 0 is the model as trained. */
+  strength?: number;
 }
 
 export type Outcome = "made" | "missed" | "turnover";

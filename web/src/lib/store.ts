@@ -1,7 +1,7 @@
 "use client";
 import { create } from "zustand";
 import C from "@/engine/constants.json";
-import { BASKETBALL, FOOTBALL, gameOf, list, sizeOf, type Game } from "@/engine/game";
+import { BASKETBALL, FOOTBALL, gameOf, list, sizeOf, type Game, type Level } from "@/engine/game";
 import { blank, borrow, compile, dropIn, drawnHolder, flight, fromLink, holderAt, HZ, scriptOf, SETS, spot, toLink, unpack, at,
   type Card, type Drawn, type Loaded, type Play, type Rewrite } from "@/engine/plays";
 import { AVERAGE, sayDrawn, sayRewrite, summarise, type Summary, type Tweak } from "@/engine/coach";
@@ -23,6 +23,9 @@ export const STYLES: Record<Sport, Style[]> = { basketball: [
   { id: "man", name: "Man to man", what: "Each defender stays with one player, and the keeper stays home." },
   { id: "zone", name: "4-4-2 block", what: "Two lines of four that shift with the ball." },
   { id: "press", name: "High press", what: "Tight marking, and three go to the ball." }] };
+export const LEVELS: { id: Level; name: string }[] = [{ id: "easy", name: "Easy" }, { id: "normal", name: "Normal" }, { id: "hard", name: "Hard" }];
+/** A saved play's points a try. `level` is set only when the learned defence was the one tested. */
+export interface Score { points: number; level?: Level }
 const DIR: Record<Sport, string> = { basketball: "/plays/", football: "/football/" };
 
 /** Playhead in seconds. Lives outside React so 60 frames a second cause no renders. */
@@ -30,10 +33,10 @@ export const clock = { t: 0, playing: false };
 
 interface State {
   sport: Sport;
-  mode: Mode; cards: Card[]; error: string; badLink: boolean; scores: Record<string, number>; busy: string; tick: number; ms: number;
+  mode: Mode; cards: Card[]; error: string; badLink: boolean; scores: Record<string, Score | number>; busy: string; tick: number; ms: number;
   team: string; tag: string;
   real: Loaded | null; rewrite: Rewrite | null; pair: { real: Run; mine: Run; say: string[] } | null;
-  drawn: Drawn; tool: "run" | "pass"; style: DefenceStyle; runs: Run[] | null; sum: Summary | null; tweaks: Tweak[] | null; book: Drawn[];
+  drawn: Drawn; tool: "run" | "pass"; style: DefenceStyle; level: Level; runs: Run[] | null; sum: Summary | null; tweaks: Tweak[] | null; book: Drawn[];
   clashPlay: Drawn | null; moment: Loaded | null; from: number; clash: { runs: Run[]; sum: Summary; base: Summary } | null;
   drag: { who: number; path: XY[] } | null; link: string;
 }
@@ -44,11 +47,14 @@ export const SIM_DT = C.dt;
 const empty = { pair: null, runs: null, sum: null, tweaks: null, clash: null, drag: null, link: "" };
 export const useLab = create<State>(() => ({
   sport: "basketball", mode: "home", cards: [], error: "", badLink: false, scores: {}, busy: "", tick: 0, ms: 0, team: "", tag: "", real: null, rewrite: null,
-  drawn: blank(), tool: "run", style: "real", book: [], clashPlay: null, moment: null, from: 0, ...empty,
+  drawn: blank(), tool: "run", style: "real", level: "normal", book: [], clashPlay: null, moment: null, from: 0, ...empty,
 }));
 const set = useLab.setState, get = useLab.getState;
 /** Sizes and speeds of the sport on show. */
 export const game = () => (get().sport === "football" ? FOOTBALL : BASKETBALL);
+/** The learned defence at one level, in the sport on show. The written styles ignore the strength. */
+const learned = (level: Level) => ({ style: "real" as const, strength: game().strength[level] });
+const defence = () => { const { style, level } = get(); return { style, strength: game().strength[level] }; };
 const bump = () => set((s) => ({ tick: s.tick + 1 }));
 
 export function play(on = !clock.playing) {
@@ -167,7 +173,7 @@ export const resim = () => {
   if (!real || !rewrite) return;
   return work("Asking the defence", async () => {
     // both versions go through the same defence, so the difference is the rewrite and nothing else
-    const opt = { style: "real" as const, noise: 0 };
+    const opt = { ...learned("normal"), noise: 0 };
     const [a] = await runSim(scriptOf(real, { from: rewrite.from, trails: {} }), opt);
     const script = scriptOf(real, rewrite), [b] = await runSim(script, opt);
     const shooter = script.actions.filter((x) => x.type === "pass").reduce((h, x) => (x.type === "pass" ? x.to : h), script.holder);
@@ -186,20 +192,22 @@ export const edit = (d: Partial<Drawn>) => { ticket++; set((s) => ({ drawn: { ..
 export const newPlay = (name: string) => { if (SETS[get().sport][name]) edit(blank(name)); clock.t = 0; clock.playing = false; };
 export const setStyle = (style: DefenceStyle) => { ticket++; set({ style, runs: null, sum: null, tweaks: null, busy: "" }); };
 
+export const setLevel = (level: Level) => { ticket++; set({ level, runs: null, sum: null, tweaks: null, clash: null, busy: "" }); };
+
 export function undo() {
   const { drawn: d } = get(), m = d.moves.at(-1), p = d.passes.at(-1);
   if (p && (!m || p.t >= m.t)) { clock.t = p.t; edit({ passes: d.passes.slice(0, -1) }); } else if (m) edit({ moves: d.moves.slice(0, -1) });
 }
 
 export const test = () => {
-  const { drawn, style } = get();
-  return work("Running it 60 times", () => runSim(compile(drawn), { style, runs: 60, noise: 1 }), (runs) => {
+  const { drawn } = get();
+  return work("Running it 60 times", () => runSim(compile(drawn), { ...defence(), runs: 60, noise: 1 }), (runs) => {
     set({ runs, sum: summarise(runs) }); clock.t = 0; clock.playing = true;
   });
 };
 export const coach = () => {
-  const { drawn, style } = get();
-  return work("Trying small changes", () => askCoach(drawn, { style }), (tweaks) => set({ tweaks }));
+  const { drawn } = get();
+  return work("Trying small changes", () => askCoach(drawn, defence()), (tweaks) => set({ tweaks }));
 };
 export const applyTweak = (t: Tweak) => { edit({ ...t.play }); return test(); };
 
@@ -212,16 +220,19 @@ function store(book: Drawn[]) {
   catch { set({ error: "This browser would not save the play. Copy its share link instead." }); }
 }
 export const savePlay = () => {
-  const { sum, scores, book } = get();
+  const { sum, scores, book, style, level } = get();
   keep(get().drawn);
   const saved = get().book[0];
   if (!sum || get().book === book) return; // untested, or the browser refused to save it
-  const next = { ...scores, [toLink(saved)]: sum.points };
+  const next = { ...scores, [toLink(saved)]: style === "real" ? { points: sum.points, level } : { points: sum.points } };
   set({ scores: next });
   try { localStorage.setItem("overlap.scores", JSON.stringify(next)); } catch { /* the play itself is saved */ }
 };
-/** Points a try when this saved play was last tested, if it was. */
-export const scoreOf = (d: Drawn) => get().scores[toLink(d)] as number | undefined;
+/** The score when this saved play was last tested, if it was. Scores saved before levels are bare numbers, shown as Easy. */
+export function scoreOf(d: Drawn): Score | undefined {
+  const s = get().scores[toLink(d)];
+  return typeof s === "number" ? { points: s, level: "easy" } : s;
+}
 export const forget = (id: string) => store(get().book.filter((b) => b.id !== id));
 export async function share(d: Drawn) {
   const link = `${location.origin}${location.pathname}#play=${toLink(d)}`;
@@ -238,7 +249,7 @@ export const pickMoment = (id: string) => work("Finding the moment", () => load(
 export const runClash = () => {
   const { clashPlay, moment, from } = get();
   if (!clashPlay || !moment) return;
-  const opt = { style: "real" as const, runs: 100, noise: 1 };
+  const opt = { ...learned(get().level), runs: 100, noise: 1 };
   return work("Playing it 100 times", async () => {
     const runs = await runSim(dropIn(clashPlay, moment, from).script, opt);
     const base = await runSim(scriptOf(moment, { from, trails: {} }), { ...opt, seed: 4242 });

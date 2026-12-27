@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { gap, type Summary } from "@/engine/coach";
-import { gameOf, list } from "@/engine/game";
+import { gameOf, list, type Level } from "@/engine/game";
 import { drawnHolder, holderAt, READY, SETS, type Card, type Drawn } from "@/engine/plays";
 import * as S from "@/lib/store";
 import { sound, tap, whistle } from "@/lib/sound";
@@ -157,6 +157,23 @@ function Five({ names, holder }: { names: string[]; holder: number }) {
   return <div className="five" role="group" aria-label="Move a player with the arrow keys">{names.map((n, k) => <button key={k} aria-label={`${n}${k === holder ? ", has the ball" : ""}. Use the arrow keys to move`} onKeyDown={(e) => arrows(e, k)}>{n}</button>)}<span>Arrow keys move the player</span></div>;
 }
 
+/** What was measured at each level (docs/models.md): real attacks against real defenders, and drawn plays against real ones. */
+const NOTES: Record<S.Sport, Record<Level, string>> = {
+  basketball: {
+    easy: "On drawn plays this defence is much softer than a real one, so compare your own plays with each other.",
+    normal: "A little tighter than real defenders on real plays. Drawn plays still do better than they should.",
+    hard: "Tighter than real defenders on real plays. Drawn plays still do better than they should." },
+  football: {
+    easy: "This defence is softer than a real one, so compare your own plays with each other.",
+    normal: "This defence is still a little softer than a real one, so compare your own plays with each other.",
+    hard: "Tighter than real defenders on real attacks, though some drawn plays still beat real ones." } };
+/** How hard the learned defence plays. The written styles have no levels. */
+function Levels() {
+  const level = useLab((s) => s.level);
+  return <fieldset className="grid3"><legend>How hard is the defence?</legend>{S.LEVELS.map((l) => <Option key={l.id} name="level" on={level === l.id} pick={() => S.setLevel(l.id)} title={l.name} />)}</fieldset>;
+}
+const levelName = (id: string) => S.LEVELS.find((l) => l.id === id)!.name;
+
 /* ---------- Replay Lab ---------- */
 
 function Library({ onWatch, onList }: { onWatch: () => void; onList: () => void }) {
@@ -217,7 +234,7 @@ function Result() {
         <p className="say">{say.slice(1).join(" ")}</p>
         <div className="row"><button className="solid" onClick={S.freeze}>Try another change</button><button className="outline" onClick={S.unfreeze}>Back to the real play</button></div>
         <Key both />
-        <p className="fine">Both versions face the same learned defence, so the gap comes from your change.</p>
+        <p className="fine">Both versions face the same learned defence on Normal, so the gap comes from your change.</p>
         <Credit />
       </div>
     </div>);
@@ -237,6 +254,7 @@ function Draw() {
         <div className="tools" role="group" aria-label="Drawing tool"><button aria-pressed={tool === "run"} onClick={() => useLab.setState({ tool: "run" })}>Run</button><button aria-pressed={tool === "pass"} onClick={() => useLab.setState({ tool: "pass" })}>Pass</button><button disabled={!d.moves.length && !d.passes.length} onClick={S.undo}>Undo</button></div>
         <fieldset className="grid2"><legend>Who defends it?</legend>{S.STYLES[sport].map((s) => <Option key={s.id} name="style" on={style === s.id} pick={() => S.setStyle(s.id)} title={s.name} />)}</fieldset>
         <p className="fine">{S.STYLES[sport].find((s) => s.id === style)!.what}</p>
+        {style === "real" && <Levels />}
         <div className="two"><Pick label="Start again from" value="" on={(v) => v && S.newPlay(v)}><option value="">Choose a shape</option>{Object.keys(SETS[sport]).map((n) => <option key={n}>{n}</option>)}</Pick>
           <label className="pick">Shot at, seconds<input type="number" min={0.6} max={14} step={0.2} value={d.shotAt} onChange={(e) => { const v = +e.target.value; if (v >= 0.6 && v <= 14) S.edit({ shotAt: v }); }} /></label></div>
         <button className="solid" disabled={!!busy} onClick={() => { whistle(); S.test(); }}>Run it 60 times</button>
@@ -258,7 +276,7 @@ function Save({ solid, children }: { solid?: boolean; children?: React.ReactNode
 }
 
 function Tested() {
-  const { sum, tweaks, busy, drawn, style } = useLab(), foot = useFoot();
+  const { sum, tweaks, busy, drawn, style, level, sport } = useLab(), foot = useFoot();
   if (!sum) return null;
   const redraw = () => { useLab.setState({ runs: null, sum: null, tweaks: null, busy: "" }); clock.t = 0; S.play(false); };
   return (
@@ -273,7 +291,7 @@ function Tested() {
           : tweaks ? <p>None of the small changes it tried made this better. Change the shape of the play instead.</p>
             : <button className="outline" disabled={!!busy} onClick={S.coach}>{busy ? "Trying small changes" : "Suggest changes"}</button>}
         <Save solid key={sum.points}><button className="outline" onClick={redraw}>Keep drawing</button></Save>
-        <p className="fine">Dots on the {foot ? "pitch" : "court"} show where defenders went over all {sum.runs} tries. Bigger means more often.{style === "real" && " This defence is softer than a real one, so compare your own plays with each other."}</p>
+        <p className="fine">Dots on the {foot ? "pitch" : "court"} show where defenders went over all {sum.runs} tries. Bigger means more often.{style === "real" && ` Defence: ${levelName(level)}. ${NOTES[sport][level]}`}</p>
         <Credit />
       </div>
       <Wait />
@@ -292,13 +310,13 @@ function ClashPick() {
       <section className="theirs"><h1>Their moment</h1>{all && <Filters />}<ul className="picks">{shown.map((c) => <li key={c.id}><button aria-pressed={c.id === moment?.play.id} onClick={() => { S.pickMoment(c.id); tap(); }}><RealThumb paths={t?.[c.id]} shooter={c.shooter} /><span><b>{c.title}</b><small>{c.off} v {c.def}<br />{when(c, foot)}</small></span></button></li>)}</ul>
         {all && !shown.length && <NoMatch />}
         <button className="ghost" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `See all ${cards.length} plays`}</button></section>
-      <div className="go"><Notice /><button className="solid big" disabled={!clashPlay || !moment || !!busy} onClick={() => { whistle(); S.runClash(); }}>{clashPlay ? "Play it 100 times" : "Pick your play first"}</button>
+      <div className="go"><Notice /><Levels /><button className="solid big" disabled={!clashPlay || !moment || !!busy} onClick={() => { whistle(); S.runClash(); }}>{clashPlay ? "Play it 100 times" : "Pick your play first"}</button>
         <p>Your play starts from exactly where they stood.</p><Wait /></div>
     </>);
 }
 
 function Clashed() {
-  const { clash, moment, clashPlay, from } = useLab(), foot = useFoot();
+  const { clash, moment, clashPlay, from, level, sport } = useLab(), foot = useFoot();
   if (!clash || !moment || !clashPlay) return null;
   const { sum, base } = clash, p = moment.play, w = S.swing(moment, from, sum.points), r = S.swing(moment, from, base.points);
   return (
@@ -310,7 +328,7 @@ function Clashed() {
       <div className="body">
         <p className="fine">{clashPlay.name}, dropped onto {p.title}. Dots show where defenders went in {sum.runs} tries.</p>
         <div className="row"><button className="solid" onClick={() => useLab.setState({ clash: null })}>Try another moment</button><button className="outline" onClick={() => S.share(clashPlay)}>Share</button></div><SharedLink />
-        <p className="fine">The defence here is softer than a real one, so compare your own plays with each other.</p>
+        <p className="fine">Defence: {levelName(level)}. {NOTES[sport][level]}</p>
       </div>
     </div>);
 }
@@ -326,7 +344,7 @@ function MyPlays() {
   if (!book.length) return <div className="book empty"><header><h1>No plays saved yet</h1></header><p className="lead">Draw one in the Studio, or copy a real one from the Replay Lab.</p><Notice /><div className="row"><button className="solid" onClick={() => S.go("studio")}>Draw a play</button><button className="outline" onClick={() => S.go("replay")}>Open the Replay Lab</button></div></div>;
   return (
     <div className="book"><header><h1>My plays</h1></header><Notice />
-      <ul className="posters">{book.map((b, i) => { const pts = S.scoreOf(b); return <li key={b.id}><button className="poster" data-ink={INKS[(book.length - 1 - i) % 4]} aria-pressed={b.id === chosen} onClick={() => { setOn(b.id); useLab.setState({ link: "" }); }}><DrawnThumb d={b} /><b>{b.name}</b><small>{pts === undefined ? "Not tested yet" : gameOf(b.start.length).id === "football" ? `${worth(pts, true)} goals in 100 tries` : `${worth(pts, false)} points a try`}</small></button>{b.id === chosen && act(b)}</li>; })}</ul>
+      <ul className="posters">{book.map((b, i) => { const s = S.scoreOf(b); return <li key={b.id}><button className="poster" data-ink={INKS[(book.length - 1 - i) % 4]} aria-pressed={b.id === chosen} onClick={() => { setOn(b.id); useLab.setState({ link: "" }); }}><DrawnThumb d={b} /><b>{b.name}</b><small>{!s ? "Not tested yet" : `${gameOf(b.start.length).id === "football" ? `${worth(s.points, true)} goals in 100 tries` : `${worth(s.points, false)} points a try`}${s.level ? `, ${levelName(s.level)}` : ""}`}</small></button>{b.id === chosen && act(b)}</li>; })}</ul>
       <div className="hint"><p className="fine">Tap a poster to choose it. Plays are saved in this browser only, so copy a share link to keep one somewhere safe.</p>
       <Credit show={book.some((b) => b.start.length > 5)} /></div></div>);
 }

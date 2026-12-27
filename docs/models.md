@@ -56,16 +56,30 @@ Score lead, time left and home court, from 18,639 moments in the 2015-16 play-by
 
 ## The whole simulator
 
-2,500 real possessions replayed against the learned defence (`train/evaluate.py`):
+2,500 real possessions from test games replayed against the learned defence (`train/evaluate.py`), at each [level](engine.md):
 
-| Check | Real defenders | Simulated defenders |
+| Check | Real defenders | Easy | Normal | Hard |
+|---|---|---|---|---|
+| Points per shot, by the shot model | 0.972 | 0.972 | 0.916 | 0.885 |
+| Space around the shooter | 4.2 ft | 4.5 ft | 3.4 ft | 2.8 ft |
+| Defender error after 3 s | | 3.73 ft | 4.16 ft | 4.32 ft |
+| Nearest / farthest defender moves | | 4.9 / 0.4 ft | 4.9 / 0.4 ft | 4.8 / 0.4 ft |
+
+The last line is what happens when an off-ball attacker is moved 12 feet.
+
+**How Normal was chosen.** On validation games only: the strongest pull that keeps points per shot within 0.06 of the real defenders, without raising the three-second error by more than 10%. There it gave 0.918 against 0.973, and 4.05 ft against 3.69. Hard is past the 0.06 mark on purpose.
+
+These checks cover real attacks. Drawn plays are a harder test. All 160 library attacks redrawn as plays are worth 0.99 points a try on Easy, 0.89 on Normal and 0.81 on Hard.
+
+**The ready-made Clash plays**, across all 160 library moments (100 runs each). The real play gets harder too: 0.93, 0.86 and 0.79 points a try.
+
+| Play | Points: Easy / Normal / Hard | Beats the real play: Easy / Normal / Hard |
 |---|---|---|
-| Points per shot, by the shot model | 0.972 | 0.972 |
-| Space around the shooter | 4.2 ft | 4.5 ft |
+| Drive and kick | 1.05 / 1.02 / 0.91 | 79% / 85% / 83% |
+| Give and go | 1.30 / 1.28 / 1.19 | 99% / 99% / 99% |
+| Horns flare | 0.98 / 0.97 / 0.91 | 66% / 82% / 84% |
 
-When an off-ball attacker is moved 12 feet, the nearest defender ends up 4.9 ft from where they would have been, and the farthest 0.4 ft.
-
-These two checks cover real attacks only. Drawn plays are a harder test, and the defence is too soft on them: see [limitations](limitations.md).
+Each level gives these plays fewer points, but **they still beat the real play, and more often than on Easy**: the pull costs the real play more than it costs them.
 
 Is the shot model fair on long possessions? Over all 6,760 test shots taken at least 4.5 seconds in, it expects 0.972 points and the real shots scored 0.956 (difference 0.016, standard error 0.014), so there is no clear bias.
 
@@ -97,10 +111,23 @@ Shots use distance, angle, defenders in the way, the nearest defender and where 
 
 ## The whole simulator
 
-All 43 library attacks replayed from four seconds before the shot:
+All 43 library attacks replayed from four seconds before the shot, and 6,569 three-second stretches from the same five test matches:
 
-| Check | Real defenders | Simulated defenders |
+| Check | Real defenders | Easy | Normal | Hard |
+|---|---|---|---|---|
+| Chance the shot goes in, 43 attacks | 7.1% | 9.0% | 8.5% | 6.6% |
+| The same, 6,569 stretches | 1.97% | 2.36% | 1.98% | 1.67% |
+| Space around the shooter, 43 attacks | 2.7 m | 3.8 m | 3.5 m | 2.2 m |
+| Defender error after 3 s | | 2.04 m | 2.27 m | 2.69 m |
+
+**Normal is still soft on the 43 attacks**, by about 1.4 goals in 100, although it matches on the much larger set of stretches. It was chosen on the two validation matches: the strongest pull that does not raise the three-second error by more than 10%. There the stretches gave 1.99% against 1.94%, and the 14 attacks 5.9% against 6.1%. Fourteen attacks are too few to tune anything on their own.
+
+**The ready-made football Clash plays**, across all 43 library moments (100 runs each). The real attack allows 5.9, 5.2 and 3.6 goals in 100 on Easy, Normal and Hard.
+
+| Play | Goals in 100: Easy / Normal / Hard | Beats the real attack: Easy / Normal / Hard |
 |---|---|---|
-| Chance the shot goes in | 7.1% | 9.0% |
+| Overlap and cut back | 4.3 / 4.4 / 3.9 | 53% / 60% / 67% |
+| One-two through the middle | 9.2 / 8.7 / 5.2 | 88% / 86% / 86% |
+| Switch and shoot | 3.2 / 2.3 / 1.9 | 30% / 19% / 33% |
 
-**The simulated defence is too soft**, by about 2 goals in 100. When an attacker without the ball is moved 8 metres, the nearest defender ends up 1.4 m from where they would have been, and the farthest 0.1 m. None of the 89 real passes was wrongly called offside.
+When an attacker without the ball is moved 8 metres, the nearest defender ends up about 1.5 m from where they would have been, and the farthest 0.1 m, at every level. None of the 89 real passes was wrongly called offside.

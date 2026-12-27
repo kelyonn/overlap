@@ -4,7 +4,7 @@ import { dist, footballHold, footballPass, footballShot, holdRisk, isThree, offs
 import { legal, matchUp, targets } from "./defence";
 import type { Predictor, Run, Script, SimOptions, XY } from "./types";
 
-const H = C.history;
+const H = C.history, RULE_GAIN = 0.55; // share of the way to its target a written defender tries to cover each step
 
 /** Same generator in server/engine.py, so both engines draw the same numbers. */
 export function rng(seed: number) {
@@ -75,15 +75,18 @@ export async function simulate(script: Script, opt: SimOptions, predictor?: Pred
     const out = opt.style === "real" ? await predictor!.predict(hist, B, team) : null;
     for (let b = 0; b < B; b++) {
       const run = runs[b], o = (b * S + s) * N, n = o + N;
-      const aim = out ? null : targets(opt.style as "man", pos, o, match, G);
+      const pull = out ? opt.strength ?? 0 : 0; // the learned defence's man on the ball, pulled towards man to man
+      const aim = !out || pull ? targets(out ? "man" : (opt.style as "man"), pos, o, match, G) : null;
+      const marker = pull ? onShooter(pos, o, run.flight ? run.flight.to : run.holder, match, G) : -1;
       for (let d = 0; d < D; d++) {
         const i = o + d0 + d * 2, m = (b * D + d) * 4;
         let wx: number, wy: number;
         if (out) {
           wx = out[m]; wy = out[m + 1];
+          if (d === marker) { wx += pull * ((aim![d * 2] - pos[i]) * RULE_GAIN - wx); wy += pull * ((aim![d * 2 + 1] - pos[i + 1]) * RULE_GAIN - wy); }
           if (noise) { wx += Math.exp(out[m + 2]) * run.r.normal() * noise * G.defenceNoise; wy += Math.exp(out[m + 3]) * run.r.normal() * noise * G.defenceNoise; }
         } else {
-          wx = (aim![d * 2] - pos[i]) * 0.55; wy = (aim![d * 2 + 1] - pos[i + 1]) * 0.55;
+          wx = (aim![d * 2] - pos[i]) * RULE_GAIN; wy = (aim![d * 2 + 1] - pos[i + 1]) * RULE_GAIN;
           if (noise) { wx += run.r.normal() * (foot ? 0.12 : 0.35) * noise; wy += run.r.normal() * (foot ? 0.12 : 0.35) * noise; }
         }
         const [dx, dy] = legal(wx, wy, run.v[d * 2], run.v[d * 2 + 1], G);
@@ -117,6 +120,13 @@ export async function simulate(script: Script, opt: SimOptions, predictor?: Pred
     return { frames, steps: S, outcome, points: outcome === "made" ? value : 0, keep: run.keep, shot: l.chance, value,
       expected: run.keep * l.chance * value, shotAt: [x, y], openness: l.open, meter: run.meter, lostAt: run.lostAt } as Run;
   });
+}
+
+/** The one defender the pull acts on: the holder's marker in basketball, the outfielder nearest the ball in football. */
+function onShooter(p: Float32Array, o: number, holder: number, match: number[], G: Game) {
+  if (G.id !== "football") return match.indexOf(holder);
+  const d0 = o + G.A * 2, ball = d0 + G.D * 2, gap = (d: number) => dist(p[d0 + d * 2], p[d0 + 1 + d * 2], p[ball], p[ball + 1]);
+  return list(G.A).reduce((a, b) => (gap(b) < gap(a) ? b : a)); // never the keeper
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
